@@ -127,8 +127,8 @@ at each sign-in.
    (grey cloud, "DNS only") on every one of them. Wait for "Verified".
 3. Create an API key with _Sending access_ → `RESEND_API_KEY`.
 4. `EMAIL_FROM="Koral Digital <notifications@koraldigital.com>"`,
-   `LEAD_NOTIFICATION_EMAILS=contact@koraldigital.com` (or set recipients in `/app/settings`).
-5. Before relying on it, confirm `contact@koraldigital.com` actually receives mail (send it a
+   `LEAD_NOTIFICATION_EMAILS=hello@koraldigital.com` (or set recipients in `/app/settings`).
+5. Before relying on it, confirm `hello@koraldigital.com` actually receives mail (send it a
    test from a personal account). Then tick "mailbox verified" in `/app/settings` to show the
    address publicly.
 

@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const siteSettingsSchema = z.object({
   businessName: z.string().min(1).max(80).default('Koral Digital'),
   tagline: z.string().min(1).max(120).default('Building a better tomorrow.'),
-  contactEmail: z.string().email().default('contact@koraldigital.com'),
+  contactEmail: z.string().email().default('hello@koraldigital.com'),
   /** Email is only displayed publicly once someone confirms the mailbox receives mail. */
   contactEmailVerified: z.boolean().default(false),
   phone: z.string().max(40).default(''),
@@ -16,7 +16,7 @@ export const siteSettingsSchema = z.object({
   bookingUrl: z.string().url().or(z.literal('')).default('https://calendly.com/contact-koraldigital'),
   bookingUrlVerified: z.boolean().default(false),
   linkedinUrl: z.string().url().or(z.literal('')).default(''),
-  notificationEmails: z.array(z.string().email()).max(5).default(['contact@koraldigital.com']),
+  notificationEmails: z.array(z.string().email()).max(5).default(['hello@koraldigital.com']),
   founderName: z.string().max(80).default('Nicolas Rodriguez'),
   founderBio: z
     .string()
