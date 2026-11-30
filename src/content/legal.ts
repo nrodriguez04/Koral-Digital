@@ -65,7 +65,7 @@ export const privacySections: LegalSection[] = [
     heading: 'Legal bases and consent',
     paragraphs: [
       'We process personal information when it is necessary to respond to your request or to perform a contract with you or your organization, when we have a legitimate business interest that is not outweighed by your rights (such as keeping our services secure and understanding how the website is used), when the law requires it, or with your consent.',
-      'Our contact form asks for your contact preferences separately from your inquiry. We record those preferences with your submission. We do not send marketing text messages without your express consent, and you can withdraw consent at any time by replying STOP to a text message, using the unsubscribe link in an email or contacting us at contact@koraldigital.com. Withdrawing consent does not affect messages already sent or processing that relies on a different legal basis.',
+      'Our contact form asks for your contact preferences separately from your inquiry. We record those preferences with your submission. We do not send marketing text messages without your express consent, and you can withdraw consent at any time by replying STOP to a text message, using the unsubscribe link in an email or contacting us at hello@koraldigital.com. Withdrawing consent does not affect messages already sent or processing that relies on a different legal basis.',
       'We do not send the information you submit through our contact form or portal to third-party artificial intelligence providers without disclosing it. If we introduce AI-assisted features that involve personal information, we will update this policy to describe the provider category and the data involved before those features are used, and a person will review any AI-assisted content before it is sent on our behalf.',
     ],
   },
@@ -112,7 +112,7 @@ export const privacySections: LegalSection[] = [
     paragraphs: [
       "You can ask us to access, correct or delete the personal information we hold about you, and you can opt out of marketing messages at any time. Portal users can also ask their organization's account owner or us to update their account details.",
       'Depending on where you live and whether a particular law applies to us, state privacy laws, such as the Texas Data Privacy and Security Act, may give you additional rights, such as the right to obtain a copy of your data, to correct or delete it, to opt out of certain processing, and to appeal a decision we make about your request. We will respond to requests as required by applicable law.',
-      'To make a request, email contact@koraldigital.com. We may need to verify your identity before acting on a request, and we will not discriminate against you for exercising your rights.',
+      'To make a request, email hello@koraldigital.com. We may need to verify your identity before acting on a request, and we will not discriminate against you for exercising your rights.',
     ],
   },
   {
@@ -130,7 +130,7 @@ export const privacySections: LegalSection[] = [
   {
     heading: 'Contact us',
     paragraphs: [
-      'If you have questions about this policy or how we handle personal information, contact Koral Digital at contact@koraldigital.com. We are based in Frisco, Texas.',
+      'If you have questions about this policy or how we handle personal information, contact Koral Digital at hello@koraldigital.com. We are based in Frisco, Texas.',
     ],
   },
 ];
@@ -167,7 +167,7 @@ export const termsSections: LegalSection[] = [
   {
     heading: 'Client portal accounts',
     paragraphs: [
-      'Portal access is by invitation only. You are responsible for keeping your sign-in methods secure, for activity that occurs under your account, and for notifying us promptly at contact@koraldigital.com if you suspect unauthorized access.',
+      'Portal access is by invitation only. You are responsible for keeping your sign-in methods secure, for activity that occurs under your account, and for notifying us promptly at hello@koraldigital.com if you suspect unauthorized access.',
       "An organization's account owner may invite or remove members of that organization and is responsible for ensuring that each invited person is authorized to see the organization's information. We may suspend or disable access to protect the portal, our clients or others, or when an engagement ends, and we will try to give reasonable notice where practical.",
     ],
   },
@@ -238,7 +238,7 @@ export const termsSections: LegalSection[] = [
   {
     heading: 'Contact us',
     paragraphs: [
-      'Questions about these terms can be sent to contact@koraldigital.com. Koral Digital is based in Frisco, Texas.',
+      'Questions about these terms can be sent to hello@koraldigital.com. Koral Digital is based in Frisco, Texas.',
     ],
   },
 ];
