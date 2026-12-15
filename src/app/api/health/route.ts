@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { getDb, isDatabaseConfigured } from '@/db';
-import { isDescopeConfigured, isEmailConfigured, env } from '@/lib/env';
+import { isAppSecretConfigured, isDescopeConfigured, isEmailConfigured, env } from '@/lib/env';
 import { log } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +26,7 @@ export async function GET() {
       auth: isDescopeConfigured() ? 'descope' : 'not_configured',
       email: isEmailConfigured() ? 'configured' : 'not_configured',
       storage: env().STORAGE_DRIVER,
+      appSecret: isAppSecretConfigured() ? 'configured' : 'not_configured',
     },
     { status: database === 'error' ? 503 : 200, headers: { 'cache-control': 'no-store' } },
   );

@@ -58,7 +58,7 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(json);
   if (!parsed.success) return NextResponse.json({ error: 'Invalid event' }, { status: 400 });
   try {
-    const rl = await rateLimit(`events:${ipFingerprint(await clientIp())}`, 120, 60);
+    const rl = await rateLimit(`events:${ipFingerprint(await clientIp()) ?? 'shared'}`, 120, 60);
     if (!rl.allowed) return new NextResponse(null, { status: 429 });
     const e = parsed.data;
     await getDb()

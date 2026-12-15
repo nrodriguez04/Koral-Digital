@@ -18,7 +18,7 @@ import { redirect } from 'next/navigation';
 import { pageRequireStaff } from '@/lib/auth/guards';
 import { isDescopeManagementConfigured } from '@/lib/auth/descope';
 import { staffCan } from '@/lib/auth/permissions';
-import { isEmailConfigured } from '@/lib/env';
+import { isAppSecretConfigured, isEmailConfigured } from '@/lib/env';
 import { LEAD_STAGES } from '@/lib/labels';
 import { getSiteSettings } from '@/lib/settings';
 import { storageStatus } from '@/lib/storage';
@@ -106,6 +106,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   );
   const storage = storageStatus();
   const setup = [
+    !isAppSecretConfigured() &&
+      'APP_SECRET is not set, so the contact form cannot limit repeat submissions from one visitor.',
     !isEmailConfigured() &&
       'Email notifications are off (RESEND_API_KEY / EMAIL_FROM). Check the Leads list for new inquiries.',
     !s.bookingUrlVerified &&

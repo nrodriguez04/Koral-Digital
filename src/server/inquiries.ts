@@ -57,7 +57,8 @@ export async function captureInquiry(raw: unknown, ctx: CaptureContext): Promise
   }
   const input = parsed.data;
 
-  const perIp = await rateLimit(`inquiry:ip:${ipFingerprint(ctx.ip)}`, 5, 600);
+  const visitor = ipFingerprint(ctx.ip);
+  const perIp = visitor ? await rateLimit(`inquiry:ip:${visitor}`, 5, 600) : { allowed: true, count: 0 };
   const global = await rateLimit('inquiry:global', 300, 3600);
   if (!perIp.allowed || !global.allowed) {
     log.warn('inquiry.rate_limited', { perIp: perIp.count, global: global.count });
