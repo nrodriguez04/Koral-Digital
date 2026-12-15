@@ -88,7 +88,11 @@ export default async function ClientDetailPage({
           { key: 'overview', label: 'Overview' },
           { key: 'team', label: 'Portal access', count: d.members.length },
           { key: 'projects', label: 'Projects', count: d.projects.length },
-          { key: 'billing', label: 'Proposals & invoices', count: d.invoices.length },
+          ...(can('invoices:read')
+            ? [{ key: 'billing', label: 'Proposals & invoices', count: d.invoices.length }]
+            : can('leads:read')
+              ? [{ key: 'billing', label: 'Proposals', count: d.proposals.length }]
+              : []),
           { key: 'files', label: 'Files', count: d.files.length },
           { key: 'integrations', label: 'Tools', count: d.integrations.length },
           { key: 'updates', label: 'Updates', count: d.updates.length },
@@ -349,13 +353,15 @@ export default async function ClientDetailPage({
         </div>
       ) : null}
 
-      {tab === 'billing' ? (
+      {tab === 'billing' && (can('invoices:read') || can('leads:read')) ? (
         <div className="space-y-6">
-          <Alert tone="info" title="How payments work today">
-            Koral does not process cards here. Attach a hosted payment link (e.g. a Stripe Payment Link or
-            QuickBooks invoice URL) for the client to pay, and record payments manually with a note. Invoice
-            status is visible to the client in their portal.
-          </Alert>
+          {can('invoices:read') ? (
+            <Alert tone="info" title="How payments work today">
+              Koral does not process cards here. Attach a hosted payment link (e.g. a Stripe Payment Link or
+              QuickBooks invoice URL) for the client to pay, and record payments manually with a note. Invoice
+              status is visible to the client in their portal.
+            </Alert>
+          ) : null}
           <Card>
             <CardHeader
               title="Proposals visible to this client"
@@ -376,106 +382,113 @@ export default async function ClientDetailPage({
               <p className="text-ink/50 px-5 py-4 text-sm">No proposals linked.</p>
             )}
           </Card>
-          <div className="grid gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <CardHeader title="Invoices" />
-              {d.invoices.length ? (
-                <ul className="divide-ink/6 divide-y">
-                  {d.invoices.map((inv) => (
-                    <li key={inv.id} className="space-y-2 px-5 py-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold">
-                          {inv.number} · {inv.description}
-                        </p>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold tabular-nums">{formatCents(inv.amountCents)}</span>
-                          <StatusBadge status={inv.status} />
+          {can('invoices:read') ? (
+            <div className="grid gap-6 lg:grid-cols-3">
+              <Card className="lg:col-span-2">
+                <CardHeader title="Invoices" />
+                {d.invoices.length ? (
+                  <ul className="divide-ink/6 divide-y">
+                    {d.invoices.map((inv) => (
+                      <li key={inv.id} className="space-y-2 px-5 py-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold">
+                            {inv.number} · {inv.description}
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold tabular-nums">{formatCents(inv.amountCents)}</span>
+                            <StatusBadge status={inv.status} />
+                          </div>
                         </div>
-                      </div>
-                      <p className="text-ink/55 text-xs">
-                        Due {formatDate(inv.dueDate)}
-                        {inv.paymentUrl ? ' · payment link attached' : ' · no payment link'}
-                        {inv.paymentNote ? ` · ${inv.paymentNote}` : ''}
-                      </p>
-                      {can('invoices:write') ? (
-                        <ActionForm
-                          action={updateInvoice}
-                          inline
-                          submitLabel="Update"
-                          submitSize="sm"
-                          submitVariant="outline"
-                        >
-                          <input type="hidden" name="orgId" value={org.id} />
-                          <input type="hidden" name="invoiceId" value={inv.id} />
-                          <Select
-                            name="status"
-                            defaultValue={inv.status}
-                            className="h-8 w-auto text-xs"
-                            aria-label="Invoice status"
+                        <p className="text-ink/55 text-xs">
+                          Due {formatDate(inv.dueDate)}
+                          {inv.paymentUrl ? ' · payment link attached' : ' · no payment link'}
+                          {inv.paymentNote ? ` · ${inv.paymentNote}` : ''}
+                        </p>
+                        {can('invoices:write') ? (
+                          <ActionForm
+                            action={updateInvoice}
+                            inline
+                            submitLabel="Update"
+                            submitSize="sm"
+                            submitVariant="outline"
                           >
-                            {invoiceStatusEnum.enumValues.map((s) => (
-                              <option key={s} value={s}>
-                                {titleCase(s)}
-                              </option>
-                            ))}
-                          </Select>
-                          <Input
-                            name="paymentUrl"
-                            type="url"
-                            defaultValue={inv.paymentUrl ?? ''}
-                            placeholder="https://payment link"
-                            className="h-8 w-56 text-xs"
-                            aria-label="Payment link"
-                          />
-                          <Input
-                            name="paymentNote"
-                            defaultValue={inv.paymentNote ?? ''}
-                            placeholder="Payment note (e.g. ACH received 11/9)"
-                            className="h-8 w-56 text-xs"
-                            aria-label="Payment note"
-                          />
-                        </ActionForm>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-ink/50 px-5 py-4 text-sm">No invoices yet.</p>
-              )}
-            </Card>
-            {can('invoices:write') ? (
-              <Card>
-                <CardHeader title="New invoice record" />
-                <div className="p-5">
-                  <ActionForm action={createInvoice} submitLabel="Create invoice" resetOnSuccess>
-                    <input type="hidden" name="orgId" value={org.id} />
-                    <Field label="Description" htmlFor="inv-desc" required>
-                      <Input id="inv-desc" name="description" defaultValue="Project deposit (50%)" required />
-                    </Field>
-                    <Field label="Amount (USD)" htmlFor="inv-amount" required>
-                      <Input id="inv-amount" name="amount" inputMode="decimal" required />
-                    </Field>
-                    <Field label="Due date" htmlFor="inv-due">
-                      <Input id="inv-due" name="dueDate" type="date" />
-                    </Field>
-                    <Field label="Hosted payment link" htmlFor="inv-url" hint="Must start with https://">
-                      <Input id="inv-url" name="paymentUrl" type="url" />
-                    </Field>
-                    <Field label="Proposal" htmlFor="inv-prop">
-                      <Select id="inv-prop" name="proposalId" defaultValue="">
-                        <option value="">None</option>
-                        {d.proposals.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.number}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                  </ActionForm>
-                </div>
+                            <input type="hidden" name="orgId" value={org.id} />
+                            <input type="hidden" name="invoiceId" value={inv.id} />
+                            <Select
+                              name="status"
+                              defaultValue={inv.status}
+                              className="h-8 w-auto text-xs"
+                              aria-label="Invoice status"
+                            >
+                              {invoiceStatusEnum.enumValues.map((s) => (
+                                <option key={s} value={s}>
+                                  {titleCase(s)}
+                                </option>
+                              ))}
+                            </Select>
+                            <Input
+                              name="paymentUrl"
+                              type="url"
+                              defaultValue={inv.paymentUrl ?? ''}
+                              placeholder="https://payment link"
+                              className="h-8 w-56 text-xs"
+                              aria-label="Payment link"
+                            />
+                            <Input
+                              name="paymentNote"
+                              defaultValue={inv.paymentNote ?? ''}
+                              placeholder="Payment note (e.g. ACH received 11/9)"
+                              className="h-8 w-56 text-xs"
+                              aria-label="Payment note"
+                            />
+                          </ActionForm>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-ink/50 px-5 py-4 text-sm">No invoices yet.</p>
+                )}
               </Card>
-            ) : null}
-          </div>
+              {can('invoices:write') ? (
+                <Card>
+                  <CardHeader title="New invoice record" />
+                  <div className="p-5">
+                    <ActionForm action={createInvoice} submitLabel="Create invoice" resetOnSuccess>
+                      <input type="hidden" name="orgId" value={org.id} />
+                      <Field label="Description" htmlFor="inv-desc" required>
+                        <Input
+                          id="inv-desc"
+                          name="description"
+                          defaultValue="Project deposit (50%)"
+                          required
+                        />
+                      </Field>
+                      <Field label="Amount (USD)" htmlFor="inv-amount" required>
+                        <Input id="inv-amount" name="amount" inputMode="decimal" required />
+                      </Field>
+                      <Field label="Due date" htmlFor="inv-due">
+                        <Input id="inv-due" name="dueDate" type="date" />
+                      </Field>
+                      <Field label="Hosted payment link" htmlFor="inv-url" hint="Must start with https://">
+                        <Input id="inv-url" name="paymentUrl" type="url" />
+                      </Field>
+                      <Field label="Proposal" htmlFor="inv-prop">
+                        <Select id="inv-prop" name="proposalId" defaultValue="">
+                          <option value="">None</option>
+                          {d.proposals.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.number}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </ActionForm>
+                  </div>
+                </Card>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 

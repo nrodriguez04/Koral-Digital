@@ -14,6 +14,7 @@ import {
 } from '@/db/schema';
 import { isDevAuthMockEnabled } from '@/lib/env';
 import { log } from '@/lib/logger';
+import { agentCall } from './agent-call';
 import { DEV_SESSION_COOKIE, verifyDevSession } from './dev-session';
 import { getDescopeSession, loadDescopeProfile } from './descope';
 import { clientRolesFromClaims, staffRoleFromClaims } from './descope-roles';
@@ -26,6 +27,8 @@ export type Actor = {
   staffRole: StaffRole | null;
   memberships: ActorMembership[];
   authMethod: 'descope' | 'dev-mock';
+  /** Set for an AI agent: the name of the owner it acts for. */
+  actingFor?: string;
 };
 
 /** Development accounts only: their roles live in the database, since Descope never sees them. */
@@ -200,8 +203,30 @@ async function resolveDescopeUser(descopeUserId: string, claims: Record<string, 
   return user;
 }
 
+/**
+ * The owner an agent acts for. An agent works only while that person is still an active owner, so
+ * removing someone stops their agents too.
+ */
+export async function agentOwnerName(agent: User): Promise<string | null> {
+  if (!agent.agentOwnerId) return null;
+  const owner = await getDb().query.users.findFirst({ where: eq(users.id, agent.agentOwnerId) });
+  if (!owner?.isActive || owner.staffRole !== 'owner') return null;
+  return owner.name ?? owner.email ?? 'owner';
+}
+
+/** Adds whom an agent acts for; an agent without a current owner is nobody. */
+async function withOwner(actor: Actor): Promise<Actor | null> {
+  if (actor.staffRole !== 'agent') return actor;
+  const actingFor = await agentOwnerName(actor.user);
+  return actingFor ? { ...actor, actingFor } : null;
+}
+
 /** Returns the authenticated actor for this request, or null. Never trusts client-supplied roles. */
-export const getActor = cache(async (): Promise<Actor | null> => {
+export async function getActor(): Promise<Actor | null> {
+  return agentCall.getStore()?.actor ?? signedInActor();
+}
+
+const signedInActor = cache(async (): Promise<Actor | null> => {
   if (!isDatabaseConfigured()) return null;
 
   if (isDevAuthMockEnabled()) {
@@ -212,12 +237,12 @@ export const getActor = cache(async (): Promise<Actor | null> => {
         where: and(eq(users.id, devUserId), isNotNull(users.devKey)),
       });
       if (user && user.isActive) {
-        return {
+        return withOwner({
           user,
           staffRole: user.staffRole,
           memberships: await loadMemberships(user.id),
           authMethod: 'dev-mock',
-        };
+        });
       }
     }
   }
@@ -228,12 +253,12 @@ export const getActor = cache(async (): Promise<Actor | null> => {
     const user = await resolveDescopeUser(ds.userId, ds.claims);
     if (!user.isActive) return null;
     const access = await syncDescopeAccess(user, ds.claims);
-    return {
+    return await withOwner({
       user: { ...user, staffRole: access.staffRole },
       staffRole: access.staffRole,
       memberships: access.memberships,
       authMethod: 'descope',
-    };
+    });
   } catch (err) {
     log.error('auth.resolve_user_failed', { err });
     return null;

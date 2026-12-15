@@ -1,7 +1,7 @@
 /**
  * Makes the Descope project match the access model in src/lib/auth/descope-roles.ts:
  *  - the internal (staff) and external (clients' parent) tenants exist
- *  - every Internal:* and External:Client* role exists, carrying its permission
+ *  - every Internal:* and External:Client* role exists, carrying its permission (created if needed)
  * Idempotent: anything already present is left as it is. Needs DESCOPE_MANAGEMENT_KEY.
  *
  *   npm run descope:setup
@@ -23,6 +23,8 @@ const DESCRIPTIONS: Record<string, string> = {
   'Internal:Owner': 'Koral staff: everything, including staff, settings and the audit log',
   'Internal:Employee': 'Koral staff: everything except staff, site settings and the audit log',
   'Internal:Contractor': 'Koral staff: delivery work on client accounts; no leads, proposals or invoices',
+  'Internal:Agent':
+    'AI worker added by an owner: leads, proposals, projects, support and tasks; no invoices or people',
   'External:ClientOwner': "Client: manages their company's team and accepts proposals",
   'External:ClientMember': 'Client: opens support requests and shares files',
   'External:ClientReadOnly': "Client: views their company's portal only",
@@ -46,6 +48,16 @@ async function main() {
     const res = await sdk.management.tenant.createWithId(id, name);
     if (!res.ok) throw new Error(`Tenant ${id}: ${res.error?.errorMessage}`);
     console.log(`[descope] Tenant created: ${id}`);
+  }
+
+  const permissions = await sdk.management.permission.loadAll();
+  if (!permissions.ok) throw new Error(`Permissions: ${permissions.error?.errorMessage}`);
+  const known = new Set((permissions.data ?? []).map((p) => p.name));
+  for (const name of new Set(Object.values(ROLE_PERMISSIONS))) {
+    if (known.has(name)) continue;
+    const res = await sdk.management.permission.create(name, `${name.replace(':', ' ')} permission`);
+    if (!res.ok) throw new Error(`Permission ${name}: ${res.error?.errorMessage}`);
+    console.log(`[descope] Permission created: ${name}`);
   }
 
   const roles = await sdk.management.role.loadAll();

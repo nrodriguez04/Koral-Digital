@@ -15,6 +15,7 @@ export const STAFF_ROLE_NAMES: Record<StaffRole, string> = {
   owner: 'Internal:Owner',
   employee: 'Internal:Employee',
   contractor: 'Internal:Contractor',
+  agent: 'Internal:Agent',
 };
 
 /** Descope role name for each client role, highest first. */
@@ -29,10 +30,22 @@ export const ROLE_PERMISSIONS: Record<string, string> = {
   'Internal:Owner': 'Internal:Owner',
   'Internal:Employee': 'Internal:Employee',
   'Internal:Contractor': 'Internal:Contractor',
+  'Internal:Agent': 'Internal:Agent',
   'External:ClientOwner': 'External:Client',
   'External:ClientMember': 'External:Client',
   'External:ClientReadOnly': 'External:Client',
 };
+
+/**
+ * What an agent can be approved for when it connects through /mcp, worded as the consent screen
+ * shows it. The same names are set on the MCP server in Descope.
+ */
+export const AGENT_SCOPES = {
+  'koral:read': 'See leads, proposals, clients, projects, support tickets and tasks',
+  'koral:write': 'Add and update leads, draft proposals, milestones, internal notes and tasks',
+  'koral:send': 'Reply to clients, mark proposals as sent and post client updates',
+} as const;
+export type AgentScope = keyof typeof AGENT_SCOPES;
 
 type TenantClaims = Record<string, { roles?: unknown } | undefined>;
 
@@ -48,7 +61,21 @@ function highest<R extends string>(names: Record<R, string>, held: string[]): R 
 export function staffRoleFromClaims(claims: Record<string, unknown>): StaffRole | null {
   const tenants = (claims.tenants ?? {}) as TenantClaims;
   const held = [...rolesIn(tenants[DESCOPE_STAFF_TENANT]?.roles), ...rolesIn(claims.roles)];
+  // An agent stays an agent even if someone also gives its account a higher role.
+  if (held.includes(STAFF_ROLE_NAMES.agent)) return 'agent';
   return highest(STAFF_ROLE_NAMES, held);
+}
+
+/**
+ * Whether a verified token is a person's login. The project signs other tokens with the same key:
+ * refresh tokens, and the access tokens agents get through OAuth, which carry a client (`azp`),
+ * scopes and an audience. Those are good for what they were issued for, never as a login.
+ */
+export function isLoginSession(claims: Record<string, unknown>, projectId: string): boolean {
+  if (claims.drn !== undefined && claims.drn !== 'DS') return false;
+  if ('azp' in claims || 'client_id' in claims || 'scope' in claims) return false;
+  const audience = claims.aud === undefined ? [] : [claims.aud].flat();
+  return audience.every((a) => a === projectId);
 }
 
 /**

@@ -12,13 +12,14 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 /* ------------------------------------------------------------------ */
 /* Enums                                                               */
 /* ------------------------------------------------------------------ */
 
-export const staffRoleEnum = pgEnum('staff_role', ['owner', 'employee', 'contractor']);
+export const staffRoleEnum = pgEnum('staff_role', ['owner', 'employee', 'contractor', 'agent']);
 export const memberRoleEnum = pgEnum('member_role', ['client_owner', 'client_member', 'read_only']);
 export const leadStageEnum = pgEnum('lead_stage', [
   'new',
@@ -129,6 +130,8 @@ export const users = pgTable(
      * this copy serves staff lists and joins. Null = not Koral staff.
      */
     staffRole: staffRoleEnum('staff_role'),
+    /** For an AI agent's account: the owner who added it and whom it acts for. */
+    agentOwnerId: uuid('agent_owner_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
     isActive: boolean('is_active').notNull().default(true),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     ...timestamps,

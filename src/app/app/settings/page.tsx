@@ -1,17 +1,18 @@
-import { asc, isNotNull } from 'drizzle-orm';
+import { asc, ne } from 'drizzle-orm';
 import { ActionForm } from '@/components/app/action-form';
 import { Alert, Badge, Card, CardHeader, DefinitionList, PageHeader } from '@/components/ui/primitives';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { getDb } from '@/db';
 import { users } from '@/db/schema';
 import { pageRequireStaff } from '@/lib/auth/guards';
-import { isDescopeManagementConfigured } from '@/lib/auth/descope';
+import { isDescopeManagementConfigured, mcpUrl } from '@/lib/auth/descope';
 import { grantableStaffRoles } from '@/lib/auth/permissions';
 import { isDescopeConfigured, isEmailConfigured, isIndexingAllowed } from '@/lib/env';
 import { getSiteSettings } from '@/lib/settings';
 import { storageStatus } from '@/lib/storage';
 import { relativeTime, titleCase } from '@/lib/utils';
-import { changeStaffRole, inviteStaff, saveSiteSettings } from './actions';
+import { AGENT_SENDS_PER_HOUR, listAgents } from '@/server/agents';
+import { changeStaffRole, createAgent, inviteStaff, saveSiteSettings, setAgentStatus } from './actions';
 
 export const metadata = { title: 'Settings' };
 
@@ -21,8 +22,9 @@ export default async function SettingsPage() {
   const staff = await getDb()
     .select()
     .from(users)
-    .where(isNotNull(users.staffRole))
+    .where(ne(users.staffRole, 'agent'))
     .orderBy(asc(users.email));
+  const agents = await listAgents();
   const grantable = grantableStaffRoles(actor.staffRole);
   const st = storageStatus();
   const ok = (v: boolean, yes = 'Configured', no = 'Not configured') => (
@@ -272,6 +274,60 @@ export default async function SettingsPage() {
                 </ActionForm>
               </div>
             ) : null}
+          </Card>
+          <Card>
+            <CardHeader
+              title="Agents"
+              description={`AI workers that act for you, each with its own limited account. They can work on leads, proposals, projects, tickets and tasks, and send clients up to ${AGENT_SENDS_PER_HOUR} messages an hour. They cannot see invoices, export or delete, or manage people and settings.`}
+            />
+            <ul className="divide-ink/6 divide-y">
+              {agents.map((a) => (
+                <li key={a.id} className="space-y-2 px-5 py-3 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      <span className="block font-medium">{a.name}</span>
+                      <span className="text-ink/50 block text-xs">
+                        {a.email} ·{' '}
+                        {a.lastLoginAt ? `seen ${relativeTime(a.lastLoginAt)}` : 'never connected'}
+                      </span>
+                    </span>
+                    <Badge tone={a.isActive ? 'green' : 'amber'}>{a.isActive ? 'Active' : 'Paused'}</Badge>
+                  </div>
+                  <ActionForm
+                    action={setAgentStatus}
+                    inline
+                    submitLabel={
+                      <>
+                        {a.isActive ? 'Pause' : 'Resume'}
+                        <span className="sr-only"> {a.name}</span>
+                      </>
+                    }
+                    submitSize="sm"
+                    submitVariant="outline"
+                  >
+                    <input type="hidden" name="agentId" value={a.id} />
+                    <input type="hidden" name="status" value={a.isActive ? 'paused' : 'active'} />
+                  </ActionForm>
+                </li>
+              ))}
+            </ul>
+            <div className="border-ink/8 space-y-3 border-t p-5 text-sm">
+              <p>
+                Agents connect to <code className="text-xs break-all">{mcpUrl()}</code>, or sign in to this
+                site in a browser of their own.
+              </p>
+              <p className="font-semibold">Add an agent</p>
+              <ActionForm action={createAgent} submitLabel="Add agent" resetOnSuccess submitSize="sm">
+                <Input name="name" placeholder="Name, e.g. Dots" required aria-label="Agent name" />
+                <Input
+                  name="email"
+                  type="email"
+                  placeholder="Its own email address"
+                  required
+                  aria-label="Agent email"
+                />
+              </ActionForm>
+            </div>
           </Card>
         </div>
       </div>

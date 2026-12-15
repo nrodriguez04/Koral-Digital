@@ -9,7 +9,7 @@ systems-integration consultancy for home-service businesses worldwide.
 | Area                          | Path                                                                                                                                | Who                                                             |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Public website (SSR/SSG, SEO) | `/`, `/services/*`, `/industries/*`, `/about`, `/koral-initiative`, `/contact`, `/book`, `/insights`, `/demo`, `/privacy`, `/terms` | Everyone                                                        |
-| Internal portal ("Koral Ops") | `/app/*`                                                                                                                            | Koral staff (owner / employee / contractor)                     |
+| Internal portal ("Koral Ops") | `/app/*`                                                                                                                            | Koral staff (owner / employee / contractor) and AI agents       |
 | Client portal                 | `/portal/[org]/*`                                                                                                                   | Invited client users (client_owner / client_member / read_only) |
 
 See [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) for what is done and what is
@@ -118,7 +118,8 @@ files · tool metadata · client updates · support tickets.
 
 **Authorization:** Descope decides who holds which role; the app decides what each role may do
 (`src/lib/auth/permissions.ts`). Staff roles are `Internal:*` roles in the `koral-digital-internal`
-tenant; each client company is its own tenant with `External:Client*` roles. The server reads
+tenant, including `Internal:Agent` for AI workers, which connect at `/mcp` (see SECURITY.md);
+each client company is its own tenant with `External:Client*` roles. The server reads
 them from the verified session token on every request and keeps a database copy for lists —
 never from email domains or user-editable metadata. Every customer-owned table carries `org_id`,
 and portal queries resolve the org **only** from the caller's own memberships.

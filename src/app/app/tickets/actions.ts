@@ -7,6 +7,7 @@ import { getDb } from '@/db';
 import { supportTickets, ticketStatusEnum } from '@/db/schema';
 import { recordAudit } from '@/lib/audit';
 import { auditActor, requireStaff, runAction, type ActionResult } from '@/lib/auth/guards';
+import { agentMaySend } from '@/server/agents';
 import { addTicketMessage } from '@/server/tickets';
 
 export async function staffReply(_p: ActionResult<unknown>, fd: FormData): Promise<ActionResult<unknown>> {
@@ -24,6 +25,10 @@ export async function staffReply(_p: ActionResult<unknown>, fd: FormData): Promi
       where: eq(supportTickets.id, parsed.data.ticketId),
     });
     if (!t) return { ok: false, error: 'Ticket not found.' };
+    if (parsed.data.internalNote !== 'on') {
+      const send = await agentMaySend(actor);
+      if (!send.ok) return send;
+    }
     await addTicketMessage(actor, t.orgId, t.id, parsed.data.body, parsed.data.internalNote === 'on');
     revalidatePath(`/app/tickets/${t.id}`);
     return {
