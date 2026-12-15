@@ -30,6 +30,7 @@ import { PROJECT_TEMPLATES, type ProjectTemplateKey } from '@/lib/project-templa
 import { deleteObject } from '@/lib/storage';
 import { setTenantRole } from '@/lib/auth/descope';
 import { setMemberRole } from '@/server/access';
+import { agentMaySend } from '@/server/agents';
 import { createInvitation } from '@/server/invitations';
 import { nextInvoiceNumber } from '@/server/clients';
 import { storeOrgFile } from '@/server/files';
@@ -480,6 +481,10 @@ export async function postClientUpdate(
         where: and(eq(projects.id, d.projectId), eq(projects.orgId, d.orgId)),
       });
       if (!p) return { ok: false, error: 'Project not found for this client.' };
+    }
+    if (d.clientVisible === 'on') {
+      const send = await agentMaySend(actor);
+      if (!send.ok) return send;
     }
     const [u] = await db
       .insert(clientUpdates)

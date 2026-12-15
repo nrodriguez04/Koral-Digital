@@ -1,14 +1,12 @@
 import Link from 'next/link';
-import { and, asc, eq, sql } from 'drizzle-orm';
 import { CheckSquare } from 'lucide-react';
 import { ActionForm } from '@/components/app/action-form';
 import { StatusBadge } from '@/components/app/status-badge';
 import { Card, EmptyState, PageHeader, Table, Td, Th } from '@/components/ui/primitives';
-import { getDb } from '@/db';
-import { leads, organizations, projects, tasks, users } from '@/db/schema';
 import { pageRequireStaff } from '@/lib/auth/guards';
 import { staffCan } from '@/lib/auth/permissions';
 import { formatDate } from '@/lib/utils';
+import { listOpenTasks } from '@/server/tasks';
 import { setTaskStatus } from './actions';
 
 export const metadata = { title: 'Tasks' };
@@ -17,28 +15,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const actor = await pageRequireStaff('leads:read', '/app/tasks');
   const { mine } = await searchParams;
   const onlyMine = mine !== '0';
-  const rows = await getDb()
-    .select({
-      id: tasks.id,
-      title: tasks.title,
-      dueAt: tasks.dueAt,
-      priority: tasks.priority,
-      clientVisible: tasks.clientVisible,
-      leadId: tasks.leadId,
-      leadTitle: leads.title,
-      projectId: tasks.projectId,
-      projectName: projects.name,
-      orgName: organizations.name,
-      assignee: users.name,
-    })
-    .from(tasks)
-    .leftJoin(leads, eq(leads.id, tasks.leadId))
-    .leftJoin(projects, eq(projects.id, tasks.projectId))
-    .leftJoin(organizations, eq(organizations.id, tasks.orgId))
-    .leftJoin(users, eq(users.id, tasks.assigneeId))
-    .where(and(eq(tasks.status, 'open'), onlyMine ? eq(tasks.assigneeId, actor.user.id) : undefined))
-    .orderBy(sql`${tasks.dueAt} asc nulls last`, asc(tasks.createdAt))
-    .limit(300);
+  const rows = await listOpenTasks(onlyMine ? actor.user.id : undefined);
   const now = new Date();
   return (
     <>

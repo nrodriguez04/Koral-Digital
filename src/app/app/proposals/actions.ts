@@ -11,6 +11,7 @@ import { recordAudit } from '@/lib/audit';
 import { auditActor, requireStaff, runAction, type ActionResult } from '@/lib/auth/guards';
 import { parseBusinessDate } from '@/lib/dates';
 import { getSiteSettings } from '@/lib/settings';
+import { agentMaySend } from '@/server/agents';
 import { nextProposalNumber } from '@/server/proposals';
 
 const uuid = z.string().uuid();
@@ -234,6 +235,13 @@ export async function setProposalStatus(
     }
     if (status === 'accepted' && !parsed.data.acceptedByName) {
       return { ok: false, error: 'Record who accepted the proposal (e.g. “Jane Smith via email, Nov 9”).' };
+    }
+    if (status === 'accepted' && actor.staffRole === 'agent') {
+      return { ok: false, error: 'An agent cannot record a client’s acceptance. A person has to do that.' };
+    }
+    if (status === 'sent') {
+      const send = await agentMaySend(actor);
+      if (!send.ok) return send;
     }
     await db
       .update(proposals)

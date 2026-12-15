@@ -11,6 +11,7 @@ import { grantableStaffRoles } from '@/lib/auth/permissions';
 import { siteSettingsSchema } from '@/lib/settings-schema';
 import { SITE_SETTINGS_KEY, getSiteSettings } from '@/lib/settings';
 import { setStaffRole } from '@/server/access';
+import { addAgent, setAgentActive } from '@/server/agents';
 import { createInvitation } from '@/server/invitations';
 
 const lines = (v: FormDataEntryValue | null) =>
@@ -130,6 +131,48 @@ export async function inviteStaff(_p: ActionResult<unknown>, fd: FormData): Prom
         inv.delivery === 'descope_email'
           ? `Invitation emailed by Descope. Backup single-use link: ${inv.link}`
           : `${inv.deliveryNote ? `${inv.deliveryNote} ` : ''}Single-use link for ${parsed.data.email} (shown once, expires in 7 days): ${inv.link}`,
+    };
+  });
+}
+
+export async function createAgent(_p: ActionResult<unknown>, fd: FormData): Promise<ActionResult<unknown>> {
+  return runAction(async () => {
+    const actor = await requireStaff('staff:manage');
+    const parsed = z
+      .object({
+        name: z.string().trim().min(2).max(60),
+        email: z.string().trim().toLowerCase().email(),
+      })
+      .safeParse(Object.fromEntries(fd));
+    if (!parsed.success)
+      return { ok: false, error: 'Give the agent a name and an email address of its own.' };
+    const added = await addAgent(actor, parsed.data);
+    if (!added.ok) return added;
+    revalidatePath('/app/settings');
+    return {
+      ok: true,
+      message: `${parsed.data.name} added. Connect it to the address above, and sign in as ${parsed.data.email} when asked.`,
+    };
+  });
+}
+
+export async function setAgentStatus(
+  _p: ActionResult<unknown>,
+  fd: FormData,
+): Promise<ActionResult<unknown>> {
+  return runAction(async () => {
+    const actor = await requireStaff('staff:manage');
+    const parsed = z
+      .object({ agentId: z.string().uuid(), status: z.enum(['active', 'paused']) })
+      .safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { ok: false, error: 'Invalid request.' };
+    const active = parsed.data.status === 'active';
+    if (!(await setAgentActive(actor, parsed.data.agentId, active)))
+      return { ok: false, error: 'Agent not found.' };
+    revalidatePath('/app/settings');
+    return {
+      ok: true,
+      message: active ? 'Agent resumed.' : 'Agent paused. Its next request will be refused.',
     };
   });
 }

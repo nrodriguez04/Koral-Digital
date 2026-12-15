@@ -32,6 +32,29 @@ public issue).
   copy only if Descope accepts. Only an Owner manages staff; client owners can invite
   `client_member`/`read_only` only and cannot remove owners.
 - Staff invitations still require a **verified** matching email at acceptance.
+
+## AI agents
+
+- **Own account, own limits.** Each agent has a Descope account holding only `Internal:Agent`,
+  tied to the Owner who added it. It never holds a person's credentials. If someone also gives the
+  account a higher role, Agent still wins.
+- **`/mcp` takes only OAuth access tokens** signed by this Descope project _and_ issued for
+  `https://koraldigital.com/mcp`. Login sessions are refused there.
+- **An agent's token is never a login.** `isLoginSession` rejects any token that carries a client,
+  scopes or another audience, and refresh tokens, before the app reads a role from it.
+- **Every request checks** that the agent is not paused, that its owner is still an active Owner,
+  and (at most a minute old) that Descope still gives it the role. Pausing applies to its next
+  request; an access token it already holds is useless from then on.
+- **Scopes narrow the role:** `koral:read`, `koral:write`, `koral:send`. Tools outside the approved
+  scopes are not offered. All tools run the same server actions as the app's screens.
+- **No tool exists** for invoices, files, exports, invitations, deletion, converting a lead,
+  recording a client's acceptance, publishing, settings or the audit log.
+- **Client-facing messages** go out without a person's approval, by the owner's choice. They are
+  capped at 20 an hour per agent. Take away `koral:send` when connecting to stop them.
+- **Everything an agent changes or tries to change** is in the audit log as
+  "Name (agent for Owner)", with the tool it used.
+- **Residual risk:** text written by leads and clients reaches the agent, and could try to steer it.
+  The limits above bound what that can achieve; with `koral:send` it includes a message to a client.
 - Permission matrix: `src/lib/auth/permissions.ts`. Guards: `src/lib/auth/guards.ts`
   (`requireStaff(permission)`, `requireOrgMember(slug, permission)` and page variants).
 

@@ -10,7 +10,10 @@ import { getActor, type Actor } from './session';
 export type StaffActor = Actor & { staffRole: StaffRole };
 
 export const actorLabel = (a: Actor) => a.user.email ?? a.user.name ?? a.user.id;
-export const auditActor = (a: Actor) => ({ id: a.user.id, label: actorLabel(a) });
+export const auditActor = (a: Actor) => ({
+  id: a.user.id,
+  label: a.actingFor ? `${a.user.name ?? actorLabel(a)} (agent for ${a.actingFor})` : actorLabel(a),
+});
 
 /* ---------- Throwing guards (server actions, route handlers, data layer) ---------- */
 

@@ -71,6 +71,14 @@ async function main() {
         mk('dev-no-access', 'Nora NoAccess (synthetic)', 'nobody@example.org', null),
       ])
       .returning();
+    await db.insert(users).values({
+      devKey: 'dev-agent',
+      name: 'Dev Agent (synthetic)',
+      email: 'agent@example.com',
+      emailVerified: true,
+      staffRole: 'agent',
+      agentOwnerId: admin!.id,
+    });
 
     const [coA, coB, coC] = await db
       .insert(companies)

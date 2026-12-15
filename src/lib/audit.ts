@@ -1,6 +1,7 @@
 import 'server-only';
 import { getDb } from '@/db';
 import { auditEvents } from '@/db/schema';
+import { agentCall } from './auth/agent-call';
 import { log } from './logger';
 
 export type AuditInput = {
@@ -14,6 +15,7 @@ export type AuditInput = {
 };
 
 export async function recordAudit(input: AuditInput) {
+  const tool = agentCall.getStore()?.tool;
   try {
     await getDb()
       .insert(auditEvents)
@@ -24,7 +26,7 @@ export async function recordAudit(input: AuditInput) {
         entityType: input.entityType,
         entityId: input.entityId ?? null,
         orgId: input.orgId ?? null,
-        metadata: input.metadata ?? {},
+        metadata: { ...input.metadata, ...(tool ? { via: 'mcp', tool } : {}) },
       });
   } catch (err) {
     // Audit failure must be visible in logs but must not break the user's action.

@@ -1,7 +1,8 @@
 import 'server-only';
 import { createSdk, session } from '@descope/nextjs-sdk/server';
-import { env, isDescopeConfigured } from '@/lib/env';
+import { env, isDescopeConfigured, siteUrl } from '@/lib/env';
 import { log } from '@/lib/logger';
+import { DESCOPE_STAFF_TENANT, STAFF_ROLE_NAMES, isLoginSession } from './descope-roles';
 
 export type VerifiedDescopeSession = {
   userId: string;
@@ -19,10 +20,66 @@ export async function getDescopeSession(): Promise<VerifiedDescopeSession | null
     });
     const sub = info?.token?.sub;
     if (!info || typeof sub !== 'string' || !sub) return null;
-    return { userId: sub, claims: info.token as Record<string, unknown> };
+    const claims = info.token as Record<string, unknown>;
+    if (!isLoginSession(claims, env().NEXT_PUBLIC_DESCOPE_PROJECT_ID!)) {
+      log.warn('auth.not_a_login_session', { drn: claims.drn, client: claims.azp });
+      return null;
+    }
+    return { userId: sub, claims };
   } catch (err) {
     log.warn('auth.descope_session_error', { err });
     return null;
+  }
+}
+
+/* ---------- Agents connecting through /mcp ---------- */
+
+/** The address agents connect to, and the audience their access tokens must name. */
+export const mcpUrl = () => `${siteUrl()}/mcp`;
+
+/** Descope as the OAuth server agents sign in with. */
+export const oauthIssuer = () =>
+  `${(env().NEXT_PUBLIC_DESCOPE_BASE_URL ?? 'https://api.descope.com').replace(/\/$/, '')}/v1/apps/${env().NEXT_PUBLIC_DESCOPE_PROJECT_ID}`;
+
+let tokenSdk: ReturnType<typeof createSdk> | null = null;
+
+/**
+ * Verifies an agent's OAuth access token: signed by this Descope project, unexpired, and issued
+ * for this endpoint. A person's login token names no audience, so it is refused here.
+ */
+export async function verifyAgentToken(
+  token: string,
+): Promise<{ userId: string; clientId: string; scopes: string[] } | null> {
+  if (!isDescopeConfigured()) return null;
+  try {
+    tokenSdk ??= createSdk({
+      projectId: env().NEXT_PUBLIC_DESCOPE_PROJECT_ID,
+      baseUrl: env().NEXT_PUBLIC_DESCOPE_BASE_URL,
+    });
+    const { token: claims } = await tokenSdk.validateJwt(token, { audience: mcpUrl() });
+    const c = claims as Record<string, unknown>;
+    const clientId = c.azp ?? c.client_id;
+    if (typeof c.sub !== 'string' || typeof clientId !== 'string' || typeof c.scope !== 'string') return null;
+    return { userId: c.sub, clientId, scopes: c.scope.split(' ').filter(Boolean) };
+  } catch (err) {
+    log.warn('mcp.token_rejected', { err });
+    return null;
+  }
+}
+
+/** Asks Descope whether the account is enabled and holds the Agent role right now. */
+export async function holdsAgentRole(descopeUserId: string): Promise<boolean> {
+  const sdk = managementSdk();
+  if (!sdk) return false;
+  try {
+    const res = await sdk.management.user.loadByUserId(descopeUserId);
+    const staff = res.data?.userTenants?.find((t) => t.tenantId === DESCOPE_STAFF_TENANT);
+    return Boolean(
+      res.ok && res.data?.status === 'enabled' && staff?.roleNames?.includes(STAFF_ROLE_NAMES.agent),
+    );
+  } catch (err) {
+    log.warn('mcp.role_check_failed', { err });
+    return false;
   }
 }
 
@@ -100,6 +157,37 @@ export async function inviteToTenant(input: {
     return { ok: true, descopeUserId: userId, emailed: true };
   } catch (err) {
     log.error('auth.descope_invite_error', { err });
+    return { ok: false, reason: 'Could not reach Descope.' };
+  }
+}
+
+/**
+ * Creates an agent's own account, holding only the Agent role. An address that already has an
+ * account is refused: turning a person's login into an agent would change what they can do.
+ */
+export async function createAgentUser(input: {
+  email: string;
+  name: string;
+}): Promise<DescopeResult<{ descopeUserId: string }>> {
+  const sdk = managementSdk();
+  if (!sdk) return NOT_CONFIGURED;
+  try {
+    const existing = await sdk.management.user.load(input.email);
+    if (existing.ok && existing.data) {
+      return {
+        ok: false,
+        reason: 'that email already has a Koral sign-in. Give the agent an address of its own.',
+      };
+    }
+    const res = await sdk.management.user.create(input.email, {
+      email: input.email,
+      displayName: input.name,
+      userTenants: [{ tenantId: DESCOPE_STAFF_TENANT, roleNames: [STAFF_ROLE_NAMES.agent] }],
+    });
+    if (!res.ok || !res.data?.userId) return failed(res, 'Descope could not create the account.');
+    return { ok: true, descopeUserId: res.data.userId };
+  } catch (err) {
+    log.error('auth.descope_agent_error', { err });
     return { ok: false, reason: 'Could not reach Descope.' };
   }
 }

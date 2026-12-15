@@ -106,15 +106,38 @@ at each sign-in.
 
 | Who               | Descope tenant                                                         | Roles                                                                      |
 | ----------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| AI agents         | `koral-digital-internal`                                               | `Internal:Agent`                                                           |
 | Koral staff       | `koral-digital-internal`                                               | `Internal:Owner`, `Internal:Employee`, `Internal:Contractor`               |
 | A client's people | one tenant per client, `client-<slug>`, under `koral-digital-external` | `External:ClientOwner`, `External:ClientMember`, `External:ClientReadOnly` |
 
 - **Owner:** everything. **Employee:** everything except staff, site settings and the audit log.
   **Contractor:** clients, projects, support and files; no leads, proposals, invoices or analytics.
+  **Agent:** leads, proposals, projects, support and tasks; no invoices, exports, files, people,
+  publishing or settings.
 - A client's tenant is created when a lead is converted to a client (or at its first invitation).
 - Invitations, role changes and removals made in the app go to Descope first. Changes made in
   the Descope console apply at that person's next request; they show in the app's lists after
   their next sign-in.
+
+**Agents (OpenAI dots, Claude Duet and the like):** an agent is an account of its own with the
+`Internal:Agent` role, added by an Owner under `/app/settings` → Agents. Never give an agent a
+person's login. To let agents connect:
+
+1. Run `npm run descope:setup` again: it adds the `Internal:Agent` role and permission.
+2. Descope console → Project Settings → OIDC → Client Registration: add the approved domain
+   `https://chatgpt.com/oauth/client.json` (the exact address admits ChatGPT and nothing else),
+   then turn on **Enable CIMD**. Leave **Enable DCR** off.
+3. Descope console → Agentic Identity Hub → MCP Servers: add `https://koraldigital.com/mcp` with
+   the scopes `koral:read`, `koral:write` and `koral:send`, described as in `AGENT_SCOPES`
+   (`src/lib/auth/descope-roles.ts`), and a consent screen. Leave "Always include all user
+   authorization info on the token" off.
+4. `/app/settings` → Agents: add the agent with an email address only it uses. An alias of your
+   own mailbox works, since that is where its sign-in codes go.
+5. In the agent's app, add `https://koraldigital.com/mcp` as a custom MCP server with OAuth. When
+   Descope asks who you are, sign in **as the agent's address**, then approve what it may do.
+
+An agent whose app cannot add a custom server can sign in at `/sign-in` in a browser of its own,
+with the same account and the same limits.
 
 **First administrator:** in the Descope console → Users, add yourself to the
 `koral-digital-internal` tenant with the `Internal:Owner` role, then sign in.

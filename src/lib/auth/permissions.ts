@@ -4,22 +4,25 @@ import type { MemberRole, StaffRole } from '@/db/schema';
  * What each staff role may do. Who holds which role is decided in Descope (see descope-roles.ts);
  * this table is the app's rule for what that role means. Owner: everything. Employee: everything
  * except staff, site settings and the audit log. Contractor: delivery work on client accounts,
- * with no access to leads, proposals, invoices or analytics.
+ * with no access to leads, proposals, invoices or analytics. Agent: an AI worker an owner added;
+ * sales, project, ticket and task work. It cannot see invoices or analytics, change files or
+ * client records, export leads, manage people, publish articles, or open settings or the audit log.
  */
 export const STAFF_PERMISSIONS = {
-  'leads:read': ['owner', 'employee'],
-  'leads:write': ['owner', 'employee'],
+  'leads:read': ['owner', 'employee', 'agent'],
+  'leads:write': ['owner', 'employee', 'agent'],
   'leads:export': ['owner', 'employee'],
-  'proposals:write': ['owner', 'employee'],
-  'clients:read': ['owner', 'employee', 'contractor'],
+  'proposals:write': ['owner', 'employee', 'agent'],
+  'clients:read': ['owner', 'employee', 'contractor', 'agent'],
   'clients:write': ['owner', 'employee', 'contractor'],
   'clients:convert': ['owner', 'employee'],
   'members:manage': ['owner', 'employee'],
-  'projects:write': ['owner', 'employee', 'contractor'],
-  'tickets:write': ['owner', 'employee', 'contractor'],
+  'projects:write': ['owner', 'employee', 'contractor', 'agent'],
+  'tickets:write': ['owner', 'employee', 'contractor', 'agent'],
   'files:write': ['owner', 'employee', 'contractor'],
+  'invoices:read': ['owner', 'employee'],
   'invoices:write': ['owner', 'employee'],
-  'tasks:write': ['owner', 'employee'],
+  'tasks:write': ['owner', 'employee', 'agent'],
   'content:write': ['owner', 'employee'],
   'settings:write': ['owner'],
   'staff:manage': ['owner'],
@@ -52,7 +55,10 @@ export function memberCan(role: MemberRole | null | undefined, permission: Clien
 /** Roles a client_owner may assign. Never staff roles, never client_owner (prevents silent elevation). */
 export const CLIENT_ASSIGNABLE_ROLES: MemberRole[] = ['client_member', 'read_only'];
 
-/** Which staff roles someone may grant from the app. Only an owner manages staff. */
+/**
+ * Which staff roles someone may grant from the app. Only an owner manages staff. Agent is left out
+ * on purpose: agents are added under Settings → Agents, which ties each one to its owner.
+ */
 export function grantableStaffRoles(granter: StaffRole | null): StaffRole[] {
   if (granter === 'owner') return ['owner', 'employee', 'contractor'];
   return [];
