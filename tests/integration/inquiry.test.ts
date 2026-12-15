@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '@/db';
 import { auditEvents, companies, contacts, leadActivities, leads } from '@/db/schema';
 import { captureInquiry } from '@/server/inquiries';
@@ -24,6 +24,16 @@ const ctx = (ip = '198.51.100.1') => ({ ip, startedAt: Date.now() - 10_000, skip
 
 describe('public inquiry capture', () => {
   beforeEach(resetDb);
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('saves the lead even when production is missing APP_SECRET', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_SECRET', '');
+    vi.resetModules();
+    const { captureInquiry: capture } = await import('@/server/inquiries');
+    expect(await capture(valid, ctx())).toMatchObject({ ok: true, deduplicated: false });
+    expect(await getDb().$count(leads)).toBe(1);
+  });
 
   it('persists a lead with contact, company, activity and audit event', async () => {
     const res = await captureInquiry(valid, ctx());

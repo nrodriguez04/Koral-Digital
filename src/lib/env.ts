@@ -78,6 +78,9 @@ export function isIndexingAllowed(): boolean {
   return e.NODE_ENV === 'production';
 }
 
+/** False only when production lacks APP_SECRET; development has a stand-in. */
+export const isAppSecretConfigured = () => Boolean(env().APP_SECRET) || !isProduction();
+
 export function appSecret(): string {
   const secret = env().APP_SECRET;
   if (secret) return secret;

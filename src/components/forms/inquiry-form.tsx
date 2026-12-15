@@ -47,6 +47,8 @@ export function InquiryForm({
   }, [state]);
 
   const fe = state.status === 'error' ? (state.fieldErrors ?? {}) : {};
+  // After an error the form comes back filled in. React resets the form, which puts a <select> back
+  // to the option it was first drawn with, so each one is keyed by its value to be drawn afresh.
   const v = state.status === 'error' ? (state.values ?? {}) : {};
   const err = (k: string) => fe[k];
   const invalid = (k: string) => (fe[k] ? true : undefined);
@@ -158,6 +160,7 @@ export function InquiryForm({
         </Field>
         <Field label="Industry" htmlFor="industry" required error={err('industry')}>
           <Select
+            key={v.industry}
             id="industry"
             name="industry"
             required
@@ -176,7 +179,12 @@ export function InquiryForm({
           </Select>
         </Field>
         <Field label="Approximate new leads per month" htmlFor="monthlyLeads" error={err('monthlyLeads')}>
-          <Select id="monthlyLeads" name="monthlyLeads" defaultValue={v.monthlyLeads ?? ''}>
+          <Select
+            key={v.monthlyLeads}
+            id="monthlyLeads"
+            name="monthlyLeads"
+            defaultValue={v.monthlyLeads ?? ''}
+          >
             <option value="">Prefer not to say</option>
             {MONTHLY_LEAD_RANGES.map((i) => (
               <option key={i} value={i}>
@@ -202,6 +210,7 @@ export function InquiryForm({
           className="sm:col-span-2"
         >
           <Select
+            key={v.topProblem}
             id="topProblem"
             name="topProblem"
             required
