@@ -3,7 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement, Fragment } from 'react';
 import { safeNext } from '@/lib/auth/redirects';
 import { clientRolesFromClaims, staffRoleFromClaims } from '@/lib/auth/descope-roles';
-import { CLIENT_ASSIGNABLE_ROLES, grantableStaffRoles, memberCan, staffCan } from '@/lib/auth/permissions';
+import {
+  CLIENT_ASSIGNABLE_ROLES,
+  STAFF_PERMISSIONS,
+  grantableStaffRoles,
+  memberCan,
+  staffCan,
+  type StaffPermission,
+} from '@/lib/auth/permissions';
 import { csvCell } from '@/lib/csv';
 import { parseBusinessDate, toBusinessInput } from '@/lib/dates';
 import { redact } from '@/lib/logger';
@@ -35,6 +42,20 @@ describe('role permissions', () => {
     expect(staffCan('contractor', 'projects:write')).toBe(true);
     expect(staffCan(null, 'leads:read')).toBe(false);
     expect(staffCan('owner', 'staff:manage')).toBe(true);
+  });
+  it('gives agents exactly their own list of permissions', () => {
+    const held = (Object.keys(STAFF_PERMISSIONS) as StaffPermission[]).filter((p) => staffCan('agent', p));
+    // Anything added here widens every agent: files, exports, people, money and publishing stay out.
+    expect(held).toEqual([
+      'leads:read',
+      'leads:write',
+      'proposals:write',
+      'clients:read',
+      'projects:write',
+      'tickets:write',
+      'tasks:write',
+    ]);
+    expect(staffCan('contractor', 'invoices:read')).toBe(false);
   });
   it('lets only owners grant staff roles, and clients never mint owners', () => {
     expect(grantableStaffRoles('owner')).toEqual(['owner', 'employee', 'contractor']);
