@@ -2,7 +2,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "koral-digital",
-  "main": ".open-next/worker.js",
+  // custom-worker.ts wraps OpenNext's .open-next/worker.js and adds the cron schedule below.
+  "main": "custom-worker.ts",
   "compatibility_date": "2026-11-10",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
@@ -22,4 +23,6 @@
   // Secrets and variables are managed in the dashboard; a deploy must not wipe them.
   "keep_vars": true,
   "observability": { "enabled": true },
+  // Automation (Koral → Automation): inquiry follow-up backstop and the daily digest.
+  "triggers": { "crons": ["*/15 * * * *"] },
 }

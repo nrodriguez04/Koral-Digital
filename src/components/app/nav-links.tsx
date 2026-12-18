@@ -18,6 +18,7 @@ import {
   Settings,
   Users,
   Inbox,
+  Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -37,6 +38,7 @@ const icons = {
   users: Users,
   folder: FolderOpen,
   card: CreditCard,
+  zap: Zap,
 };
 
 export type NavItem = {

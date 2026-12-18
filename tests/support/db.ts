@@ -3,6 +3,7 @@ import { getDb } from '@/db';
 
 export async function resetDb() {
   const tables = [
+    'automation_actions',
     'analytics_events',
     'rate_limits',
     'audit_events',

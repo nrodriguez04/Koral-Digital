@@ -37,6 +37,7 @@ credential to activate · ⛔ not built yet.
 | Content review & publish                                                                                                                                                                                                | ✅     |
 | Settings (business details, verification toggles, pricing display, Initiative status, SEO defaults), integration status, team roles & staff invitations                                                                 | ✅     |
 | Audit log with entity/tenant filters                                                                                                                                                                                    | ✅     |
+| Automation (Off / Preview / Live, Pause): inquiry assignment, working-hours reply task, sender acknowledgment, daily digest; 15-minute Worker cron; action log                                                          | ✅     |
 | Acquisition metrics (sessions, CTA clicks, form starts→submits, leads by source/stage)                                                                                                                                  | ✅     |
 
 ## P0 — Authentication & client portal
