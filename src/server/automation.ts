@@ -25,12 +25,13 @@ import { log } from '@/lib/logger';
 import { getSiteSettings } from '@/lib/settings';
 import { formatDate } from '@/lib/utils';
 import { buildDigest, digestRecipients } from './digest';
+import type { OutreachRunResult } from './outreach';
 
 export const AUTOMATION_SETTINGS_KEY = 'automation';
 export const AUTOMATION_HEARTBEAT_KEY = 'automation_heartbeat';
 
 /** How live automation appears in the audit log and on lead timelines. */
-const ACTOR = { id: null, label: 'Koral automation' };
+export const ACTOR = { id: null, label: 'Koral automation' };
 /** The default next step persistInquiry writes; automation replaces only this one. */
 const DEFAULT_NEXT_ACTION = 'Respond to new inquiry';
 /** Acknowledgments go only to fresh inquiries, so switching them on never mails old leads. */
@@ -38,9 +39,9 @@ const ACK_FRESH_MS = 2 * 60 * 60 * 1000;
 const ACK_REPEAT_DAYS = 14;
 /** How far back the schedule looks for inquiries the contact form could not follow up. */
 const BACKSTOP_DAYS = 3;
-const MAX_ATTEMPTS = 3;
+export const MAX_ATTEMPTS = 3;
 
-type Mode = 'preview' | 'live';
+export type Mode = 'preview' | 'live';
 
 export async function getAutomationSettings(): Promise<AutomationSettings> {
   const row = await getDb().query.siteSettings.findFirst({
@@ -58,7 +59,7 @@ export async function getAutomationSettings(): Promise<AutomationSettings> {
 /* The log: claim before acting, so two runs never do the same thing.  */
 /* ------------------------------------------------------------------ */
 
-type ClaimInput = {
+export type ClaimInput = {
   job: string;
   action: string;
   mode: Mode;
@@ -72,7 +73,7 @@ type ClaimInput = {
  * Records the action and returns its row id, or null when this key already ran in this mode.
  * A preview row is final. A live row starts as `running`; a failed one may be claimed again.
  */
-async function claim(input: ClaimInput): Promise<string | null> {
+export async function claim(input: ClaimInput): Promise<string | null> {
   const status = input.mode === 'live' ? 'running' : 'previewed';
   const detail = input.detail ?? {};
   const rows = await getDb()
@@ -102,7 +103,7 @@ async function claim(input: ClaimInput): Promise<string | null> {
   return rows[0]?.id ?? null;
 }
 
-async function finish(id: string, status: 'done' | 'failed', error?: string) {
+export async function finish(id: string, status: 'done' | 'failed', error?: string) {
   await getDb()
     .update(automationActions)
     .set({ status, error: error ?? null })
@@ -111,7 +112,7 @@ async function finish(id: string, status: 'done' | 'failed', error?: string) {
 }
 
 /** Runs a live action's effect, marking the row done or failed; never throws. */
-async function perform(id: string, effect: () => Promise<string | void>) {
+export async function perform(id: string, effect: () => Promise<string | void>) {
   try {
     const failure = await effect();
     await finish(id, failure ? 'failed' : 'done', failure || undefined);
@@ -120,11 +121,39 @@ async function perform(id: string, effect: () => Promise<string | void>) {
   }
 }
 
+/** Logs an action whose outcome is already known, updating the row if this key was logged before. */
+export async function recordAction(input: ClaimInput & { status: 'done' | 'failed'; error?: string | null }) {
+  const detail = input.detail ?? {};
+  await getDb()
+    .insert(automationActions)
+    .values({
+      job: input.job,
+      action: input.action,
+      mode: input.mode,
+      status: input.status,
+      idempotencyKey: input.key,
+      leadId: input.leadId ?? null,
+      summary: input.summary,
+      detail,
+      error: input.error ?? null,
+    })
+    .onConflictDoUpdate({
+      target: [automationActions.idempotencyKey, automationActions.mode],
+      set: {
+        status: input.status,
+        summary: input.summary,
+        detail,
+        error: input.error ?? null,
+        attempts: sql`${automationActions.attempts} + 1`,
+      },
+    });
+}
+
 /* ------------------------------------------------------------------ */
 /* Inquiry follow-up                                                   */
 /* ------------------------------------------------------------------ */
 
-async function resolveOwner(s: AutomationSettings) {
+export async function resolveOwner(s: AutomationSettings) {
   const db = getDb();
   const human = and(
     eq(users.isActive, true),
@@ -332,10 +361,11 @@ export type AutomationRunResult = {
   paused: boolean;
   inquiriesChecked: number;
   digest: 'sent' | 'previewed' | 'failed' | 'not_due' | 'already_done' | 'off';
+  outreach?: OutreachRunResult;
 };
 
 /**
- * One pass: follow up recent inquiries the contact form missed, then the daily digest.
+ * One pass: follow up recent inquiries the contact form missed, run outreach, then the daily digest.
  * The Worker runs this every 15 minutes; Automation → Run now runs it by hand.
  */
 export async function runAutomation(opts: {
@@ -368,6 +398,12 @@ export async function runAutomation(opts: {
       }
       result.inquiriesChecked = recent.length;
     }
+    // Loaded when needed: outreach builds on this file, so a static import would be circular.
+    const { runOutreach } = await import('./outreach');
+    result.outreach = await runOutreach(now).catch((err) => {
+      log.error('outreach.run_failed', { err });
+      return { mode: 'off' as const, sent: 0, previewed: 0, failed: 0, inbound: 0, note: 'error' as const };
+    });
     if (s.dailyDigest !== 'off') result.digest = await runDigest(now, s, opts.trigger);
   }
 

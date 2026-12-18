@@ -116,3 +116,29 @@ export function businessHour(date: Date): number {
 export function endOfBusinessDay(date: Date): Date {
   return fromLocalClock(atMinuteOfDay(toLocalClock(date), 0, 1));
 }
+
+/** True Monday to Friday in business time. Holidays are not modelled. */
+export function isBusinessDay(date: Date): boolean {
+  const weekday = toLocalClock(date).getUTCDay();
+  return weekday !== 0 && weekday !== 6;
+}
+
+/** The first instant of today's business-local day. */
+export function startOfBusinessDay(date: Date): Date {
+  return fromLocalClock(atMinuteOfDay(toLocalClock(date), 0));
+}
+
+/**
+ * `days` business days after `from`, at `hour` business time. Three business days after a
+ * Thursday is the following Tuesday.
+ */
+export function addBusinessDays(from: Date, days: number, hour: number): Date {
+  let t = toLocalClock(from);
+  let left = Math.max(0, Math.round(days));
+  while (left > 0) {
+    t = atMinuteOfDay(t, 0, 1);
+    const weekday = t.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) left--;
+  }
+  return fromLocalClock(atMinuteOfDay(t, Math.round(hour * 60)));
+}

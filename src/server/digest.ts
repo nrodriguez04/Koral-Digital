@@ -1,7 +1,18 @@
 import 'server-only';
 import { and, asc, eq, gte, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { auditEvents, automationActions, companies, leads, tasks, users } from '@/db/schema';
+import {
+  auditEvents,
+  automationActions,
+  companies,
+  leads,
+  outreachEnrollments,
+  outreachMessages,
+  outreachSuppressions,
+  siteSettings,
+  tasks,
+  users,
+} from '@/db/schema';
 import type { AutomationSettings } from '@/lib/automation-schema';
 import { endOfBusinessDay } from '@/lib/dates';
 import { siteUrl } from '@/lib/env';
@@ -35,6 +46,9 @@ const TOOL_LABELS: Record<string, [string, string]> = {
   reply_to_ticket: ['client ticket reply', 'client ticket replies'],
   send_proposal: ['proposal sent to a client', 'proposals sent to clients'],
   post_client_update: ['client update posted', 'client updates posted'],
+  draft_outreach: ['cold email sequence drafted', 'cold email sequences drafted'],
+  stop_outreach: ['sequence stopped', 'sequences stopped'],
+  record_opt_out: ['opt-out recorded', 'opt-outs recorded'],
 };
 /** Tools that reach a client. The digest says so when an agent used none of them. */
 const CLIENT_FACING_TOOLS = ['reply_to_ticket', 'send_proposal', 'post_client_update'];
@@ -263,10 +277,15 @@ export async function buildDigest(now: Date, s: AutomationSettings): Promise<Dig
     bullet(modes),
   ]);
 
+  const outreach = await outreachSection(dayAgo);
+  if (outreach.lines.length) section('Outreach', outreach.lines);
+
   lines.push('', `Open Koral: ${siteUrl()}/app`, `Automation settings and log: ${siteUrl()}/app/automation`);
 
   const subjectBits = [overdue ? `${overdue} overdue` : 'nothing overdue'];
   if (newLeads.length) subjectBits.push(`${newLeads.length} new ${newLeads.length === 1 ? 'lead' : 'leads'}`);
+  if (outreach.replies)
+    subjectBits.push(`${outreach.replies} ${outreach.replies === 1 ? 'reply' : 'replies'}`);
   if (failed.length) subjectBits.push(`${failed.length} failed`);
 
   return {
@@ -280,4 +299,53 @@ export async function buildDigest(now: Date, s: AutomationSettings): Promise<Dig
       failed: failed.length,
     },
   };
+}
+
+/** Cold outreach in the last day. Empty until outreach has been used. */
+async function outreachSection(dayAgo: Date): Promise<{ lines: string[]; replies: number }> {
+  const db = getDb();
+  const [replied, sent, blocked, pending, failed, mailbox, ever] = await Promise.all([
+    db
+      .select({
+        leadId: outreachEnrollments.leadId,
+        name: outreachEnrollments.contactName,
+        company: outreachEnrollments.companyName,
+      })
+      .from(outreachEnrollments)
+      .where(and(eq(outreachEnrollments.status, 'replied'), gte(outreachEnrollments.endedAt, dayAgo)))
+      .orderBy(asc(outreachEnrollments.endedAt)),
+    db.$count(outreachMessages, gte(outreachMessages.sentAt, dayAgo)),
+    db
+      .select({ reason: outreachSuppressions.reason, n: sql<number>`count(*)::int` })
+      .from(outreachSuppressions)
+      .where(gte(outreachSuppressions.createdAt, dayAgo))
+      .groupBy(outreachSuppressions.reason),
+    db.$count(outreachEnrollments, eq(outreachEnrollments.status, 'pending_approval')),
+    db.$count(outreachMessages, eq(outreachMessages.status, 'failed')),
+    db.query.siteSettings.findFirst({ where: eq(siteSettings.key, 'outreach_mailbox') }),
+    db.$count(outreachEnrollments),
+  ]);
+  const box = mailbox?.value as { status?: string; email?: string } | undefined;
+  if (!ever && !box) return { lines: [], replies: 0 };
+  const lines: string[] = [];
+  if (box?.status === 'needs_reconnect') {
+    lines.push(bullet(`The outreach mailbox (${box.email}) needs reconnecting, so nothing is being sent.`));
+    lines.push(`  ${siteUrl()}/app/outreach`);
+  }
+  for (const r of replied.slice(0, LIST_LIMIT)) {
+    lines.push(bullet(`${r.name} at ${r.company} replied. Answer from the outreach mailbox.`));
+    lines.push(`  ${leadUrl(r.leadId)}`);
+  }
+  const by = new Map(blocked.map((b) => [b.reason, b.n]));
+  const optOuts = (by.get('unsubscribed') ?? 0) + (by.get('asked_to_stop') ?? 0);
+  const facts = [count(sent, ['email sent', 'emails sent'])];
+  if (optOuts) facts.push(count(optOuts, ['opt-out', 'opt-outs']));
+  if (by.get('bounced')) facts.push(count(by.get('bounced')!, ['bounce', 'bounces']));
+  lines.push(bullet(`${facts.join(', ')}.`));
+  if (pending) {
+    lines.push(bullet(`${count(pending, ['draft is', 'drafts are'])} waiting for your approval.`));
+    lines.push(`  ${siteUrl()}/app/outreach`);
+  }
+  if (failed) lines.push(bullet(`${count(failed, ['email', 'emails'])} failed to send. See Outreach.`));
+  return { lines, replies: replied.length };
 }
