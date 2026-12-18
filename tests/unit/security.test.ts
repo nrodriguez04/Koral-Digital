@@ -54,6 +54,7 @@ describe('role permissions', () => {
       'projects:write',
       'tickets:write',
       'tasks:write',
+      'articles:write',
     ]);
     expect(staffCan('contractor', 'invoices:read')).toBe(false);
   });

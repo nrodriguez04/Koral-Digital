@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ArticleCover, coverOf } from '@/components/marketing/article-cover';
 import { CtaBand } from '@/components/marketing/sections';
 import { Alert } from '@/components/ui/primitives';
 import { getActor } from '@/lib/auth/session';
@@ -27,6 +28,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     type: 'article',
     publishedTime: a.publishedAt?.toISOString(),
     modifiedTime: a.updatedAt.toISOString(),
+    image: coverOf(a) ?? undefined,
   });
 }
 
@@ -63,6 +65,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
               authorName: article.authorName,
               publishedAt: article.publishedAt,
               updatedAt: article.updatedAt,
+              image: coverOf(article)?.url,
             })}
           />
         </>
@@ -88,6 +91,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
             {article.publishedAt ? ` · ${formatDate(article.publishedAt)}` : ''} · {article.readingMinutes}{' '}
             min read
           </p>
+          <ArticleCover article={article} eager className="mt-8 rounded-2xl" />
           <div className="prose-koral mt-10">{renderMarkdown(article.body)}</div>
         </div>
       </article>

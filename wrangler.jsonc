@@ -17,8 +17,10 @@
   "r2_buckets": [
     // Page cache for the public pages' 5-minute regeneration. Create the bucket once before the first deploy.
     { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "koral-digital-cache" },
+    // Cover images of Insights articles (src/lib/covers.ts). Create it before the first deploy too.
+    { "binding": "MEDIA", "bucket_name": "koral-digital-media" },
   ],
-  // next/image optimization through Cloudflare Images.
+  // next/image optimization, and shrinking article covers, through Cloudflare Images.
   "images": { "binding": "IMAGES" },
   // Secrets and variables are managed in the dashboard; a deploy must not wipe them.
   "keep_vars": true,

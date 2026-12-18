@@ -4,6 +4,8 @@ import { getDb, isDatabaseConfigured } from '@/db';
 import { articles } from '@/db/schema';
 import { log } from '@/lib/logger';
 
+/** What the public pages read. Writing lives in article-drafts.ts, so they do not bundle it. */
+
 export type ArticleRow = typeof articles.$inferSelect;
 
 export async function getPublishedArticles(): Promise<ArticleRow[]> {

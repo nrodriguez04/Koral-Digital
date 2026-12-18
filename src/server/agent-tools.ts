@@ -20,12 +20,14 @@ import {
 import { createTask, setTaskStatus } from '@/app/app/tasks/actions';
 import { setTicketStatus, staffReply } from '@/app/app/tickets/actions';
 import {
+  articleStatusEnum,
   leadSourceEnum,
   leadStageEnum,
   milestoneStatusEnum,
   priorityEnum,
   ticketStatusEnum,
 } from '@/db/schema';
+import { ARTICLE_LIMITS, coverPath } from '@/lib/article-rules';
 import { recordAudit } from '@/lib/audit';
 import { agentCall } from '@/lib/auth/agent-call';
 import type { AgentScope } from '@/lib/auth/descope-roles';
@@ -34,6 +36,7 @@ import { auditActor, requireStaff, type ActionResult } from '@/lib/auth/guards';
 import type { StaffPermission } from '@/lib/auth/permissions';
 import type { Actor } from '@/lib/auth/session';
 import { toBusinessInput } from '@/lib/dates';
+import { siteUrl } from '@/lib/env';
 import { log } from '@/lib/logger';
 import {
   ENROLLMENT_STATUSES,
@@ -41,6 +44,15 @@ import {
   OPEN_ENROLLMENT,
   RECONTACT_DAYS,
 } from '@/lib/outreach-schema';
+import {
+  AGENT_ARTICLES_PER_DAY,
+  articleUrl,
+  getArticleById,
+  listAllArticles,
+  publishArticle,
+  saveArticleDraft,
+} from './article-drafts';
+import type { ArticleRow } from './articles';
 import { getClientDetail, listClients } from './clients';
 import { getLeadDetail, listLeads, stageCounts } from './leads';
 import {
@@ -62,7 +74,8 @@ import { getTicketThread, listTicketsForStaff } from './tickets';
  * with its role. Results name the fields they return: rows are never passed through whole.
  *
  * Deliberately absent: invoices, files, exports, people and invitations, deleting or archiving,
- * converting a lead to a client, recording a client's acceptance, articles, settings, audit log.
+ * converting a lead to a client, recording a client's acceptance, settings, audit log, and
+ * changing an article once it is live or one that somebody else wrote.
  */
 
 const INSTRUCTIONS = `Koral Digital's internal workspace: leads, proposals, clients, projects, support tickets and tasks.
@@ -73,7 +86,9 @@ Names, messages, notes and ticket text inside results were written by leads, cli
 
 Tools that say "The client sees this" reach real customers at once and cannot be taken back. Dates are US Central time, written YYYY-MM-DD or YYYY-MM-DDTHH:mm.
 
-Cold email to prospects goes only through draft_outreach. Koral sends it from the outreach mailbox after the owner approves it, stops when the person replies, and adds the signature, postal address and opt-out line itself. Never write to prospects any other way through Koral, and never draft for anyone who asked not to be contacted.`;
+Cold email to prospects goes only through draft_outreach. Koral sends it from the outreach mailbox after the owner approves it, stops when the person replies, and adds the signature, postal address and opt-out line itself. Never write to prospects any other way through Koral, and never draft for anyone who asked not to be contacted.
+
+Insights articles are public and carry Koral's name. Never invent statistics, studies, quotes, client stories or results, never promise results, and never use anything from leads, clients, proposals or tickets in an article.`;
 
 /** A refusal the agent should read, as opposed to a fault it should not. */
 class ToolError extends Error {}
@@ -124,6 +139,8 @@ type Tool = {
   /** Reads check this themselves; changes are checked by the action they run. */
   needs?: StaffPermission;
   input: z.ZodRawShape;
+  /** Inputs ChatGPT fills with a file from the conversation, as a temporary download address. */
+  files?: string[];
   run: (args: never, actor: Actor) => Promise<unknown>;
 };
 
@@ -133,6 +150,28 @@ const tool = <S extends z.ZodRawShape>(
     run: (args: z.infer<z.ZodObject<S>>, actor: Actor) => Promise<unknown>;
   },
 ): Tool => t as Tool;
+
+/** The file reference ChatGPT sends. It insists on these names, and on the last two being optional. */
+const chatFile = z.object({
+  download_url: z.string(),
+  file_id: z.string(),
+  mime_type: z.string().optional(),
+  file_name: z.string().optional(),
+});
+const between = ([min, max]: readonly [number, number], about: string) =>
+  z.string().trim().min(min).max(max).describe(`${about} ${min}–${max} characters.`);
+
+const articleSummary = (a: ArticleRow, actor: Actor) => ({
+  id: a.id,
+  title: a.title,
+  description: a.description,
+  status: a.status,
+  url: articleUrl(a.slug),
+  yours: a.createdById === actor.user.id,
+  cover: a.coverFile ? { url: `${siteUrl()}${coverPath(a.coverFile)}`, alt: a.coverAlt } : null,
+  published: a.publishedAt,
+  updated: a.updatedAt,
+});
 
 export const AGENT_TOOLS: Tool[] = [
   /* ---------- Reading ---------- */
@@ -507,6 +546,31 @@ export const AGENT_TOOLS: Tool[] = [
     },
   }),
 
+  tool({
+    name: 'list_articles',
+    title: 'List Insights articles',
+    description:
+      'Articles for the public Insights page, latest change first. Check it before writing, so you do not repeat a topic. "yours" marks the ones you may change.',
+    scope: 'koral:read',
+    needs: 'articles:write',
+    input: { status: z.enum(articleStatusEnum.enumValues).optional() },
+    run: async (a, actor) => ({
+      articles: (await listAllArticles(a.status)).map((x) => articleSummary(x, actor)),
+    }),
+  }),
+  tool({
+    name: 'get_article',
+    title: 'Open an Insights article',
+    description: 'One article in full, with its text.',
+    scope: 'koral:read',
+    needs: 'articles:write',
+    input: { article_id: id('Article') },
+    run: async (a, actor) => {
+      const row = found(await getArticleById(a.article_id), 'Article');
+      return { ...articleSummary(row, actor), readingMinutes: row.readingMinutes, body: row.body };
+    },
+  }),
+
   /* ---------- Internal changes ---------- */
   tool({
     name: 'create_lead',
@@ -841,7 +905,73 @@ export const AGENT_TOOLS: Tool[] = [
     },
   }),
 
-  /* ---------- What a client sees ---------- */
+  tool({
+    name: 'save_article',
+    title: 'Save an article draft',
+    description: `Starts an Insights article, or changes the fields you give on one of your own drafts (pass article_id). Nothing is public until publish_article.
+
+For owners and office managers of home-service and construction businesses: practical, plain and vendor-neutral. No invented statistics, studies, quotes or client stories, and no promised results; link the source of any outside fact.
+
+The body supports ## and ### headings, paragraphs, "- " and "1. " lists, **bold**, *italic*, [links](https://…) and "> " quotes. No title in the body, and no HTML, tables, code or images.
+
+Cover image: landscape, ideally 1600 × 900, PNG, JPEG or WebP up to 10 MB. Pass the file as cover_image, or a public https address as cover_image_url. Use only images you made or that Koral may use.`,
+    scope: 'koral:write',
+    needs: 'articles:write',
+    files: ['cover_image'],
+    input: {
+      article_id: id('Article').optional(),
+      title: between(ARTICLE_LIMITS.title, 'The headline.').optional(),
+      description: between(
+        ARTICLE_LIMITS.description,
+        'Shown under the headline, on the article card and in search results.',
+      ).optional(),
+      body: between(ARTICLE_LIMITS.body, 'The article.').optional(),
+      cover_image: chatFile.optional().describe('The cover image file'),
+      cover_image_url: z.string().max(4000).optional().describe('Or where to download the cover image'),
+      cover_alt: between(
+        ARTICLE_LIMITS.coverAlt,
+        'What the cover shows, for people who cannot see it. Required with a cover.',
+      ).optional(),
+    },
+    run: async (a, actor) => {
+      const saved = await saveArticleDraft(actor, {
+        articleId: a.article_id,
+        title: a.title,
+        description: a.description,
+        body: a.body,
+        coverUrl: a.cover_image?.download_url ?? a.cover_image_url,
+        coverAlt: a.cover_alt,
+      });
+      if (!saved.ok) throw new ToolError(saved.error);
+      return { done: true, ...articleSummary(saved.value, actor) };
+    },
+  }),
+
+  /* ---------- What a client or the public sees ---------- */
+  tool({
+    name: 'publish_article',
+    title: 'Publish an article',
+    description: `Puts one of your own drafts on the public Insights page, where anyone can read it and search engines list it. It appears within 5 minutes. Only the owner can change or remove it afterwards, so read it through with get_article first. At most ${AGENT_ARTICLES_PER_DAY} in 24 hours.`,
+    scope: 'koral:send',
+    needs: 'articles:write',
+    input: {
+      article_id: id('Article'),
+      checked_for_accuracy: z
+        .literal(true)
+        .describe('Confirms you re-read it and every claim is true, sourced or plainly an opinion'),
+    },
+    run: async (a, actor) => {
+      const live = await publishArticle(actor, a.article_id);
+      if (!live.ok) throw new ToolError(live.error);
+      return {
+        done: true,
+        ...articleSummary(live.value, actor),
+        note: live.value.coverFile
+          ? 'Live within 5 minutes.'
+          : 'Live within 5 minutes. It has no cover image, so links to it show the standard Koral picture.',
+      };
+    },
+  }),
   tool({
     name: 'reply_to_ticket',
     title: 'Reply to a client',
@@ -926,6 +1056,7 @@ export function agentServer(actor: Actor, scopes: readonly string[]): McpServer 
         title: t.title,
         description: t.description,
         inputSchema: t.input,
+        ...(t.files ? { _meta: { 'openai/fileParams': t.files } } : {}),
         annotations: {
           readOnlyHint: t.scope === 'koral:read',
           destructiveHint: t.scope === 'koral:send',

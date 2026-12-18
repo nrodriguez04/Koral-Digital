@@ -49,6 +49,8 @@ const TOOL_LABELS: Record<string, [string, string]> = {
   draft_outreach: ['cold email sequence drafted', 'cold email sequences drafted'],
   stop_outreach: ['sequence stopped', 'sequences stopped'],
   record_opt_out: ['opt-out recorded', 'opt-outs recorded'],
+  save_article: ['article draft saved', 'article drafts saved'],
+  publish_article: ['article published', 'articles published'],
 };
 /** Tools that reach a client. The digest says so when an agent used none of them. */
 const CLIENT_FACING_TOOLS = ['reply_to_ticket', 'send_proposal', 'post_client_update'];

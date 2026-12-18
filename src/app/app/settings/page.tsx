@@ -278,7 +278,7 @@ export default async function SettingsPage() {
           <Card>
             <CardHeader
               title="Agents"
-              description={`AI workers that act for you, each with its own limited account. They can work on leads, proposals, projects, tickets and tasks, and send clients up to ${AGENT_SENDS_PER_HOUR} messages an hour. They cannot see invoices, export or delete, or manage people and settings.`}
+              description={`AI workers that act for you, each with its own limited account. They can work on leads, proposals, projects, tickets and tasks, send clients up to ${AGENT_SENDS_PER_HOUR} messages an hour, and write and publish Insights articles of their own. They cannot see invoices, export or delete, or manage people and settings.`}
             />
             <ul className="divide-ink/6 divide-y">
               {agents.map((a) => (

@@ -42,8 +42,8 @@ export const ROLE_PERMISSIONS: Record<string, string> = {
  */
 export const AGENT_SCOPES = {
   'koral:read': 'See leads, proposals, clients, projects, support tickets and tasks',
-  'koral:write': 'Add and update leads, draft proposals, milestones, internal notes and tasks',
-  'koral:send': 'Reply to clients, mark proposals as sent and post client updates',
+  'koral:write': 'Add and update leads, draft proposals and articles, milestones, internal notes and tasks',
+  'koral:send': 'Reply to clients, mark proposals as sent, post client updates and publish articles',
 } as const;
 export type AgentScope = keyof typeof AGENT_SCOPES;
 

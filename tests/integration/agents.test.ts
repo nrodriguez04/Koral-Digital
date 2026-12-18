@@ -1,8 +1,10 @@
 import { createSign, generateKeyPairSync } from 'node:crypto';
+import { readdir, rm } from 'node:fs/promises';
 import { and, desc, eq } from 'drizzle-orm';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '@/db';
 import {
+  articles,
   auditEvents,
   companies,
   contacts,
@@ -61,10 +63,26 @@ const proposalActions = await import('@/app/app/proposals/actions');
 
 /* ---------- Tokens, signed for real ---------- */
 
+/** Enough of a PNG to carry its type and size, which is all that is read from it here. */
+const png = (width: number, height: number) => {
+  const b = Buffer.alloc(64);
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  b.writeUInt32BE(width, 16);
+  b.writeUInt32BE(height, 20);
+  return new Uint8Array(b);
+};
+const files: Record<string, Uint8Array<ArrayBuffer>> = {
+  'https://files.test/cover.png': png(1600, 900),
+  'https://files.test/portrait.png': png(900, 1600),
+  'https://files.test/page.png': new TextEncoder().encode(`<html>${'x'.repeat(100)}</html>`),
+};
+
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const strangerKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
   const url = String(input instanceof Request ? input.url : input);
+  if (url in files) return new Response(files[url]!.slice(), { status: 200 });
+  if (url.startsWith('https://files.test/')) return new Response('expired', { status: 403 });
   if (!url.includes(`/v2/keys/${PROJECT}`)) throw new Error(`Unexpected request: ${url}`);
   return Response.json({
     keys: [{ ...keys.publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }],
@@ -480,6 +498,196 @@ describe('working in the app', () => {
     expect(missing).toMatchObject({ ok: false, body: { error: 'Lead not found.' } });
     const lost = await call(f.token, 'move_lead_stage', { lead_id: f.lead.id, stage: 'lost' });
     expect(lost.body.error).toContain('why the lead was lost');
+  });
+});
+
+describe('Insights articles', () => {
+  // Covers land on disk here, beside any from local development, which stay.
+  const COVERS = '.uploads/covers';
+  const onDisk = () => readdir(COVERS).catch(() => [] as string[]);
+  let before: string[];
+  beforeAll(async () => {
+    before = await onDisk();
+  });
+  afterAll(async () => {
+    for (const file of await onDisk()) if (!before.includes(file)) await rm(`${COVERS}/${file}`);
+  });
+
+  const article = {
+    title: 'What to do in the hour after a missed call',
+    description: 'A plain routine for calling back missed leads before the homeowner books someone else.',
+    body: `## Start with the list\n\n${'Call back in the order the calls came in. '.repeat(50)}`,
+  };
+  const cover = { download_url: 'https://files.test/cover.png', file_id: 'file_1', mime_type: 'image/png' };
+  const alt = 'A phone on a truck dashboard showing a missed call';
+  const draft = async (over: Record<string, unknown> = {}) =>
+    (await call(f.token, 'save_article', { ...article, ...over })).body.id as string;
+  const publish = (article_id: string) =>
+    call(f.token, 'publish_article', { article_id, checked_for_accuracy: true });
+
+  it('writes, illustrates and publishes one of its own', async () => {
+    const saved = await call(f.token, 'save_article', { ...article, cover_image: cover, cover_alt: alt });
+    expect(saved.body).toMatchObject({
+      done: true,
+      status: 'draft',
+      yours: true,
+      url: 'https://koraldigital.com/insights/what-to-do-in-the-hour-after-a-missed-call',
+      cover: { alt },
+    });
+    const { getPublishedArticles } = await import('@/server/articles');
+    expect(await getPublishedArticles()).toEqual([]);
+
+    const changed = await call(f.token, 'save_article', {
+      article_id: saved.body.id,
+      title: 'A new headline',
+    });
+    expect(changed.body).toMatchObject({
+      id: saved.body.id,
+      title: 'A new headline',
+      cover: saved.body.cover,
+    });
+
+    const live = await publish(saved.body.id);
+    expect(live.body).toMatchObject({ done: true, status: 'published', note: 'Live within 5 minutes.' });
+    const [row] = await getPublishedArticles();
+    expect(row).toMatchObject({
+      title: 'A new headline',
+      authorName: 'Koral Digital',
+      createdById: f.dots.id,
+      reviewedById: null,
+      coverAlt: alt,
+      coverWidth: 1600,
+      coverHeight: 900,
+    });
+
+    const { GET: getCover } = await import('@/app/(marketing)/insights/covers/[file]/route');
+    const serve = (file: string) =>
+      getCover(new Request('https://koraldigital.com/'), { params: Promise.resolve({ file }) });
+    const image = await serve(row!.coverFile!);
+    expect(image.headers.get('content-type')).toBe('image/png');
+    expect(image.headers.get('cache-control')).toContain('immutable');
+    expect((await image.arrayBuffer()).byteLength).toBe(64);
+    for (const bad of [
+      '../../.env.local',
+      'x.png',
+      `${crypto.randomUUID()}.png`,
+      `${crypto.randomUUID()}.svg`,
+    ])
+      expect((await serve(bad)).status).toBe(404);
+
+    const actions = await getDb()
+      .select({ action: auditEvents.action, actor: auditEvents.actorId })
+      .from(auditEvents)
+      .where(eq(auditEvents.entityType, 'article'));
+    expect(actions.map((a) => a.action).sort()).toEqual([
+      'article.published',
+      'article.saved',
+      'article.saved',
+    ]);
+    expect(actions.every((a) => a.actor === f.dots.id)).toBe(true);
+  });
+
+  it('leaves live articles and other people’s alone', async () => {
+    const db = getDb();
+    const [owners] = await db
+      .insert(articles)
+      .values({ ...article, slug: 'owners', authorName: 'Nicolas', createdById: f.owner.id })
+      .returning();
+    const [seeded] = await db
+      .insert(articles)
+      .values({ ...article, slug: 'seeded', authorName: 'Nicolas' })
+      .returning();
+    for (const a of [owners!, seeded!]) {
+      expect((await publish(a.id)).body.error).toContain('only change articles you created');
+      const edit = await call(f.token, 'save_article', { article_id: a.id, title: 'Taken over' });
+      expect(edit.body.error).toContain('only change articles you created');
+    }
+    const mine = await draft();
+    await publish(mine);
+    const edit = await call(f.token, 'save_article', { article_id: mine, title: 'Changed while live' });
+    expect(edit.body.error).toContain('already live');
+    await db.update(articles).set({ status: 'archived' }).where(eq(articles.id, mine));
+    expect((await publish(mine)).body.error).toContain('archived');
+    expect(await db.$count(articles, eq(articles.status, 'published'))).toBe(0);
+
+    const list = await call(f.token, 'list_articles');
+    expect(
+      Object.fromEntries(list.body.articles.map((a: { id: string; yours: boolean }) => [a.id, a.yours])),
+    ).toEqual({ [owners!.id]: false, [seeded!.id]: false, [mine]: true });
+  });
+
+  it('refuses covers and formatting the site cannot show, and saves nothing', async () => {
+    const refused = async (over: Record<string, unknown>) => {
+      const r = await call(f.token, 'save_article', { ...article, ...over });
+      expect(r.ok).toBe(false);
+      return typeof r.body === 'string' ? r.body : r.body.error;
+    };
+    const url = (name: string) => ({ cover_image_url: `https://files.test/${name}`, cover_alt: alt });
+    expect(await refused({ cover_image: cover })).toContain('cover_alt');
+    expect(await refused(url('portrait.png'))).toContain('900 × 1600');
+    expect(await refused(url('page.png'))).toContain('PNG, JPEG or WebP');
+    expect(await refused(url('gone.png'))).toContain('HTTP 403');
+    expect(await refused({ cover_image_url: 'http://files.test/cover.png', cover_alt: alt })).toContain(
+      'https',
+    );
+    expect(await refused({ body: `# Title\n\n${article.body}\n\n<b>bold</b>` })).toMatch(/level-1.*HTML/);
+    expect(await refused({ body: 'Too short.' })).toContain('body');
+    expect(await getDb().$count(articles)).toBe(0);
+  });
+
+  it('gives each article its own address and stops at the daily limit', async () => {
+    const ids = [await draft(), await draft(), await draft()];
+    const { body } = await call(f.token, 'list_articles', { status: 'draft' });
+    expect(body.articles.map((a: { url: string }) => a.url.split('missed-call')[1]).sort()).toEqual([
+      '',
+      '-2',
+      '-3',
+    ]);
+    expect((await publish(ids[0]!)).ok).toBe(true);
+    expect((await call(f.token, 'publish_article', { article_id: ids[1] })).ok).toBe(false);
+    expect((await publish(ids[1]!)).ok).toBe(true);
+    expect((await publish(ids[2]!)).body.error).toContain('limit');
+  });
+
+  it('needs the send scope to publish, and tells ChatGPT which input is a file', async () => {
+    const id = await draft();
+    const writer = agentToken(f.dots.descopeUserId!, 'koral:read koral:write');
+    expect((await call(writer, 'publish_article', { article_id: id, checked_for_accuracy: true })).ok).toBe(
+      false,
+    );
+    const { result } = await (await post(f.token, 'tools/list')).json();
+    const save = result.tools.find((t: { name: string }) => t.name === 'save_article');
+    expect(save._meta).toEqual({ 'openai/fileParams': ['cover_image'] });
+    expect(Object.keys(save.inputSchema.properties.cover_image.properties).sort()).toEqual([
+      'download_url',
+      'file_id',
+      'file_name',
+      'mime_type',
+    ]);
+    expect(save.inputSchema.properties.cover_image.required).toEqual(['download_url', 'file_id']);
+  });
+
+  it('keeps the editor closed to agents and lets the owner change a cover', async () => {
+    const { saveArticle } = await import('@/app/app/content/actions');
+    const id = await draft({ cover_image: cover, cover_alt: alt });
+    const fields = { articleId: id, ...article, status: 'draft', coverAlt: alt };
+    expect(await agentCall.run(asAgent(f.dots), () => saveArticle(prev, fd(fields)))).toMatchObject({
+      ok: false,
+    });
+    const asOwner = (o: Record<string, string>, image?: File) => {
+      const form = fd({ ...fields, ...o });
+      if (image) form.set('cover', image);
+      const actor = { ...asAgent(f.owner).actor, staffRole: 'owner' as const, actingFor: undefined };
+      return agentCall.run({ actor: actor as Actor, tool: 'test' }, () => saveArticle(prev, form));
+    };
+    const row = () => getDb().query.articles.findFirst({ where: eq(articles.id, id) });
+    const before = await row();
+    expect(await asOwner({ coverAlt: '' })).toMatchObject({ ok: false });
+    expect(await asOwner({}, new File([png(1200, 630)], 'new.png'))).toMatchObject({ ok: true });
+    expect(await row()).toMatchObject({ coverWidth: 1200, coverHeight: 630, coverAlt: alt });
+    expect((await row())!.coverFile).not.toBe(before!.coverFile);
+    expect(await asOwner({ removeCover: 'on' })).toMatchObject({ ok: true });
+    expect(await row()).toMatchObject({ coverFile: null, coverAlt: null, coverWidth: null });
   });
 });
 

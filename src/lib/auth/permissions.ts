@@ -6,7 +6,8 @@ import type { MemberRole, StaffRole } from '@/db/schema';
  * except staff, site settings and the audit log. Contractor: delivery work on client accounts,
  * with no access to leads, proposals, invoices or analytics. Agent: an AI worker an owner added;
  * sales, project, ticket and task work. It cannot see invoices or analytics, change files or
- * client records, export leads, manage people, publish articles, or open settings or the audit log.
+ * client records, export leads, manage people, or open settings or the audit log. It can write and
+ * publish Insights articles of its own, but not open the content editor or touch anyone else's.
  */
 export const STAFF_PERMISSIONS = {
   'leads:read': ['owner', 'employee', 'agent'],
@@ -24,6 +25,7 @@ export const STAFF_PERMISSIONS = {
   'invoices:write': ['owner', 'employee'],
   'tasks:write': ['owner', 'employee', 'agent'],
   'content:write': ['owner', 'employee'],
+  'articles:write': ['owner', 'employee', 'agent'],
   'settings:write': ['owner'],
   'staff:manage': ['owner'],
   'audit:read': ['owner'],
