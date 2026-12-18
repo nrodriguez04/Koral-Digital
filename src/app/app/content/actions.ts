@@ -1,12 +1,15 @@
 'use server';
 
 import { eq } from 'drizzle-orm';
-import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getDb } from '@/db';
 import { articleStatusEnum, articles } from '@/db/schema';
+import { readingMinutes } from '@/lib/article-rules';
 import { recordAudit } from '@/lib/audit';
 import { auditActor, requireStaff, runAction, type ActionResult } from '@/lib/auth/guards';
+import { storeCover } from '@/lib/covers';
+import { MAX_UPLOAD_BYTES } from '@/lib/storage';
+import { revalidateArticle } from '@/server/article-drafts';
 
 export async function saveArticle(_p: ActionResult<unknown>, fd: FormData): Promise<ActionResult<unknown>> {
   return runAction(async () => {
@@ -19,6 +22,8 @@ export async function saveArticle(_p: ActionResult<unknown>, fd: FormData): Prom
         body: z.string().min(50).max(60000),
         status: z.enum(articleStatusEnum.enumValues),
         reviewed: z.string().optional(),
+        coverAlt: z.string().trim().max(250).default(''),
+        removeCover: z.string().optional(),
       })
       .safeParse(Object.fromEntries(fd));
     if (!parsed.success)
@@ -34,7 +39,24 @@ export async function saveArticle(_p: ActionResult<unknown>, fd: FormData): Prom
     if (d.status === 'published' && a.status !== 'published' && d.reviewed !== 'on') {
       return { ok: false, error: 'Confirm you have reviewed the article for accuracy before publishing.' };
     }
-    const words = d.body.split(/\s+/).filter(Boolean).length;
+    const upload = fd.get('cover');
+    const hasUpload = upload instanceof File && upload.size > 0;
+    let cover: Partial<typeof articles.$inferInsert> = {};
+    if (hasUpload || (a.coverFile && d.removeCover !== 'on')) {
+      if (d.coverAlt.length < 5)
+        return { ok: false, error: 'Describe the cover image for people who cannot see it.' };
+      cover = { coverAlt: d.coverAlt };
+    }
+    if (hasUpload) {
+      if (upload.size > MAX_UPLOAD_BYTES)
+        return { ok: false, error: 'The cover image must be 4 MB or smaller.' };
+      const stored = await storeCover(new Uint8Array(await upload.arrayBuffer()));
+      if (!stored.ok) return stored;
+      const { file, width, height } = stored.value;
+      cover = { ...cover, coverFile: file, coverWidth: width, coverHeight: height };
+    } else if (d.removeCover === 'on') {
+      cover = { coverFile: null, coverAlt: null, coverWidth: null, coverHeight: null };
+    }
     await db
       .update(articles)
       .set({
@@ -42,7 +64,8 @@ export async function saveArticle(_p: ActionResult<unknown>, fd: FormData): Prom
         description: d.description,
         body: d.body,
         status: d.status,
-        readingMinutes: Math.max(1, Math.round(words / 230)),
+        readingMinutes: readingMinutes(d.body),
+        ...cover,
         publishedAt: d.status === 'published' ? (a.publishedAt ?? new Date()) : a.publishedAt,
         reviewedById: d.status === 'published' ? actor.user.id : a.reviewedById,
       })
@@ -54,10 +77,7 @@ export async function saveArticle(_p: ActionResult<unknown>, fd: FormData): Prom
       entityId: a.id,
       metadata: { from: a.status, to: d.status },
     });
-    revalidatePath('/insights');
-    revalidatePath(`/insights/${a.slug}`);
-    revalidatePath('/sitemap.xml');
-    revalidatePath('/app/content');
+    revalidateArticle(a.slug);
     return { ok: true, message: d.status === 'published' ? 'Published — live on /insights.' : 'Saved.' };
   });
 }

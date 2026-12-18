@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { ActionForm } from '@/components/app/action-form';
 import { StatusBadge } from '@/components/app/status-badge';
+import { ArticleCover } from '@/components/marketing/article-cover';
 import { Alert, Card, PageHeader } from '@/components/ui/primitives';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { getDb } from '@/db';
@@ -56,6 +57,30 @@ export default async function EditArticlePage({ params }: { params: Promise<{ id
           >
             <Input id="description" name="description" defaultValue={a.description} required />
           </Field>
+          <ArticleCover article={a} className="max-w-md rounded-xl" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label={a.coverFile ? 'Replace the cover image' : 'Cover image'}
+              htmlFor="cover"
+              hint="Landscape, ideally 1600 × 900. PNG, JPEG or WebP, up to 4 MB."
+            >
+              <input
+                id="cover"
+                name="cover"
+                type="file"
+                className="block w-full text-sm"
+                accept="image/png,image/jpeg,image/webp"
+              />
+            </Field>
+            <Field
+              label="Cover description"
+              htmlFor="coverAlt"
+              hint="What the image shows, for people who cannot see it. Required with a cover."
+            >
+              <Input id="coverAlt" name="coverAlt" defaultValue={a.coverAlt ?? ''} maxLength={250} />
+            </Field>
+          </div>
+          {a.coverFile ? <Checkbox name="removeCover" label="Remove the cover image" /> : null}
           <Field label="Body" htmlFor="body" required>
             <Textarea
               id="body"

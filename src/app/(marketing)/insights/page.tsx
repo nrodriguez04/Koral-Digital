@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight, BookOpen } from 'lucide-react';
+import { ArticleCover } from '@/components/marketing/article-cover';
 import { CtaBand, PageHero } from '@/components/marketing/sections';
 import { EmptyState } from '@/components/ui/primitives';
 import { siteUrl } from '@/lib/env';
@@ -48,7 +49,11 @@ export default async function InsightsPage() {
         ) : (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {posts.map((p) => (
-              <article key={p.id} className="card flex flex-col p-6">
+              <article key={p.id} className="card flex flex-col overflow-hidden p-6">
+                <ArticleCover
+                  article={p}
+                  className="-mx-6 -mt-6 mb-6 aspect-[16/9] w-[calc(100%+3rem)] max-w-none"
+                />
                 <p className="text-ink/55 text-xs">
                   {formatDate(p.publishedAt)} · {p.readingMinutes} min read
                 </p>

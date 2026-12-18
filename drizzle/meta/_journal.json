@@ -43,6 +43,13 @@
       "when": 1797626341932,
       "tag": "0005_outreach",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797630194802,
+      "tag": "0006_article_covers",
+      "breakpoints": true
     }
   ]
 }

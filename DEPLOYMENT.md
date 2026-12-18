@@ -180,6 +180,8 @@ extension and file signature). There is no antivirus scanning yet — see `SECUR
 1. **Create the page-cache bucket.** R2 → **Create bucket** → `koral-digital-cache` (the name
    in `wrangler.jsonc`). Deploys fail until it exists. R2 has a free tier but must be enabled
    on the account once.
+   Create `koral-digital-media` the same way, also without public access: it holds the cover
+   images of Insights articles, which the Worker serves itself.
 2. Workers & Pages → `koral-digital` → **Settings → Build**:
    - Git repository: `nrodriguez04/Koral-Digital`, production branch `master`.
    - **Build command:** `npm run cf:build`
@@ -279,6 +281,24 @@ How it runs:
 - To test the schedule locally, build the Worker (`npm run cf:build`), serve it with
   `node node_modules/wrangler/bin/wrangler.js dev --test-scheduled`, and open
   `http://localhost:8787/__scheduled?cron=*/15+*+*+*+*`. Point `.dev.vars` at a scratch database.
+
+## Insights articles by agents
+
+An agent connected at `/mcp` can write and publish Insights articles with `list_articles`,
+`get_article`, `save_article` and `publish_article`. It needs no new sign-in: drafts use the
+`koral:write` scope and publishing uses `koral:send`. After a deploy that adds tools, refresh the
+plugin in ChatGPT so it sees them.
+
+- An agent changes and publishes **only articles it created**, and only until they are live. After
+  that, only the owner or an employee can change or archive them, in Koral → Insights content. It
+  cannot open that editor.
+- At most two articles in 24 hours per agent. The byline is the business name.
+- Covers are PNG, JPEG or WebP, landscape, at least 800 pixels wide and up to 10 MB. Koral
+  downloads the image, turns it into a JPEG at most 1600 pixels wide through the `IMAGES` binding,
+  and keeps it in the `koral-digital-media` bucket. The cover is shown on the article, on its card
+  and when a link to it is shared.
+- `/api/health` says `"covers":"ready"` when the bucket is connected.
+- To stop an agent, pause it under Settings → Agents.
 
 ## Outreach
 

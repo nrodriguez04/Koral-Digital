@@ -667,6 +667,13 @@ export const articles = pgTable(
     readingMinutes: integer('reading_minutes').notNull().default(5),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     reviewedById: uuid('reviewed_by_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Who started it. An agent may change and publish only its own articles. */
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    /** File name under /insights/covers/ (see src/lib/covers.ts). Set together with its size. */
+    coverFile: text('cover_file'),
+    coverAlt: text('cover_alt'),
+    coverWidth: integer('cover_width'),
+    coverHeight: integer('cover_height'),
     ...timestamps,
   },
   (t) => [uniqueIndex('articles_slug_uq').on(t.slug), index('articles_status_idx').on(t.status)],
