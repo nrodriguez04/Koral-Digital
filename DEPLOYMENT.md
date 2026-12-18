@@ -36,6 +36,7 @@ one of two places:
 | `DESCOPE_MANAGEMENT_KEY`                                                                                                     | Runtime secret                        | Descope → Company → Management keys                   | Required: invitations and role changes go through it, see step 2    |
 | `RESEND_API_KEY`                                                                                                             | Runtime secret                        | resend.com → API keys                                 | Staff notifications for new inquiries/tickets                       |
 | `EMAIL_FROM`, `LEAD_NOTIFICATION_EMAILS`                                                                                     | Runtime secret                        | e.g. `Koral Digital <notifications@koraldigital.com>` | Domain must be verified in Resend                                   |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET`                                                                      | Runtime variable / runtime secret     | Google Cloud → APIs & Services → Credentials          | Outreach mailbox only, see Outreach below                           |
 | `STORAGE_DRIVER`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | Runtime secret                        | Cloudflare R2 / Supabase Storage / AWS                | `s3` or `none`; `local` is development-only                         |
 | `SITE_INDEXING`                                                                                                              | Runtime secret                        | `auto`                                                | `auto` = production builds are indexable                            |
 | `AUTH_DEV_MOCK`                                                                                                              | Never in prod                         | —                                                     | Ignored in production builds                                        |
@@ -278,6 +279,66 @@ How it runs:
 - To test the schedule locally, build the Worker (`npm run cf:build`), serve it with
   `node node_modules/wrangler/bin/wrangler.js dev --test-scheduled`, and open
   `http://localhost:8787/__scheduled?cron=*/15+*+*+*+*`. Point `.dev.vars` at a scratch database.
+
+## Outreach
+
+Koral → **Outreach** (owners only) runs cold email. Agents research businesses and draft with
+the `draft_outreach` tool; an owner approves each sequence (or turns approval off); the
+15-minute schedule sends from a separate outreach mailbox inside the sending hours and daily
+limit, follows up in the same thread, and stops the moment someone replies, bounces or opts
+out. A reply becomes a high-priority task and, if switched on, an email to the notification
+addresses. Sending starts in **Preview**, which logs what would be sent and when.
+
+Koral adds the sender's name, the business, the website, a postal address and an unsubscribe
+line to every email, and sets `List-Unsubscribe` with one-click unsubscribe. Opt-outs and
+bounces are kept for good in `outreach_suppressions`. Nobody is emailed twice within 180 days,
+and only one person per company domain has a sequence at a time. Countries are limited to the
+list in the settings (US by default): Canada, the UK and the EU have stricter consent rules.
+
+### Setting up the outreach mailbox (once, about an hour plus DNS time)
+
+Cold email never goes from `koraldigital.com` or Resend: a spam complaint there would hurt the
+main domain and break Resend's terms. It goes from a second domain that only does outreach.
+
+1. **Buy a second domain** in Cloudflare → Domain Registration (at cost, about $10 a year), for
+   example `trykoraldigital.com` or `koraldigitalhq.com`. In Cloudflare → Rules → Redirect Rules,
+   send every request for it to `https://koraldigital.com`.
+2. **Add it to Google Workspace** as a _secondary domain_ (Admin console → Account → Domains →
+   Manage domains → Add a domain → Secondary domain), verify it, and create one user on it, for
+   example `nicolas@trykoraldigital.com` (one more licence, about $7–8 a month). Keeping it in the
+   same Workspace is what lets the Google app below stay _Internal_.
+3. **DNS on the new domain** (Cloudflare → DNS): Google's MX record; SPF
+   `v=spf1 include:_spf.google.com ~all`; DKIM from Admin console → Apps → Gmail → Authenticate
+   email (generate, add the TXT record, then press _Start authentication_); DMARC
+   `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:<the outreach mailbox>`. Move DMARC to
+   `p=quarantine` after a month without problems.
+4. **Warm the mailbox up.** Use it by hand for a week or two (a few real emails a day, replies
+   included) before Koral sends from it, and keep **Emails per day** at 10 for the first few
+   weeks. Raise it slowly, to 25–30 at most per mailbox.
+5. **Google Cloud app** (sign in to console.cloud.google.com with the Workspace admin account, so
+   the project belongs to the Koral organisation):
+   - Create a project, then APIs & Services → Library → enable the **Gmail API**.
+   - OAuth consent screen → User type **Internal** → app name "Koral outreach", support email,
+     no scopes needed here. Internal apps need no Google review.
+   - Credentials → Create credentials → OAuth client ID → **Web application**, authorised
+     redirect URI `https://koraldigital.com/api/outreach/google/callback`.
+   - In Cloudflare, add `GOOGLE_OAUTH_CLIENT_ID` as a runtime **Text** variable and
+     `GOOGLE_OAUTH_CLIENT_SECRET` as a runtime **Secret**.
+6. **Connect it.** Koral → Outreach → _Connect the outreach mailbox_, sign in as the outreach
+   user and allow both permissions (send email; read the mailbox, which is how Koral notices
+   replies and bounces). Koral stores only the refresh token, encrypted with `APP_SECRET`;
+   changing `APP_SECRET` means reconnecting.
+7. **Settings.** Fill in the postal address (required by CAN-SPAM; a PO box or a mail-service
+   address works), check the sender name and hours, run a few days in Preview, then switch
+   **Sending** to Live.
+
+Replies arrive in the outreach mailbox, so answer them from there (the task and the reply email
+link to it). If Google ever refuses the token, sending stops, the page and the digest say the
+mailbox needs reconnecting, and nothing is lost: scheduled emails wait.
+
+The mailbox is behind one small interface (`OutreachSender` in `src/server/gmail.ts`), so a
+cold-email platform can replace it later without changing drafting, approval, opt-outs or
+follow-ups.
 
 ## Known limits of the Cloudflare build
 

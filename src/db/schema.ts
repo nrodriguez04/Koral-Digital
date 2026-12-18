@@ -711,6 +711,89 @@ export const automationActions = pgTable(
   ],
 );
 
+/**
+ * Cold outreach. One enrollment is one person receiving one sequence: up to three emails in a
+ * single thread, drafted by an agent or a person and approved by an owner. Statuses are in
+ * src/lib/outreach-schema.ts.
+ */
+export const outreachEnrollments = pgTable(
+  'outreach_enrollments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    leadId: uuid('lead_id')
+      .notNull()
+      .references(() => leads.id, { onDelete: 'cascade' }),
+    contactId: uuid('contact_id').references(() => contacts.id, { onDelete: 'set null' }),
+    /** Lower-cased. */
+    email: text('email').notNull(),
+    contactName: text('contact_name').notNull(),
+    companyName: text('company_name').notNull(),
+    country: text('country').notNull().default('US'),
+    status: text('status').notNull(),
+    /** Why this business, in the drafter's words. Shown to the approver. */
+    researchNotes: text('research_notes').notNull().default(''),
+    draftedById: uuid('drafted_by_id').references(() => users.id, { onDelete: 'set null' }),
+    approvedById: uuid('approved_by_id').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    endReason: text('end_reason'),
+    /** The mail provider's thread, set when the first email is sent. */
+    threadId: text('thread_id'),
+    /** The first email's Message-ID header, which follow-ups reply to. */
+    firstMessageId: text('first_message_id'),
+    ...timestamps,
+  },
+  (t) => [
+    index('outreach_enrollments_status_idx').on(t.status),
+    index('outreach_enrollments_email_idx').on(t.email),
+    index('outreach_enrollments_lead_idx').on(t.leadId),
+    index('outreach_enrollments_thread_idx').on(t.threadId),
+  ],
+);
+
+export const outreachMessages = pgTable(
+  'outreach_messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    enrollmentId: uuid('enrollment_id')
+      .notNull()
+      .references(() => outreachEnrollments.id, { onDelete: 'cascade' }),
+    step: integer('step').notNull(),
+    /** Follow-ups reply in the first email's thread, so only step 1's subject is used. */
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    /** draft | scheduled | sending | sent | failed | cancelled */
+    status: text('status').notNull(),
+    scheduledFor: timestamp('scheduled_for', { withTimezone: true }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    providerMessageId: text('provider_message_id'),
+    error: text('error'),
+    attempts: integer('attempts').notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('outreach_messages_step_uq').on(t.enrollmentId, t.step),
+    index('outreach_messages_due_idx').on(t.status, t.scheduledFor),
+    index('outreach_messages_sent_idx').on(t.sentAt),
+  ],
+);
+
+/** Addresses and domains Koral never cold-emails. Opt-outs are kept for good. */
+export const outreachSuppressions = pgTable(
+  'outreach_suppressions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** A lower-cased email address, or a domain for `kind` = domain. */
+    value: text('value').notNull(),
+    kind: text('kind').notNull().default('email'),
+    reason: text('reason').notNull(),
+    note: text('note'),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('outreach_suppressions_value_uq').on(t.value)],
+);
+
 /** Fixed-window rate limit counters (serverless-safe; no Redis required). */
 export const rateLimits = pgTable('rate_limits', {
   key: text('key').primaryKey(),
@@ -746,3 +829,5 @@ export type Project = typeof projects.$inferSelect;
 export type StaffRole = (typeof staffRoleEnum.enumValues)[number];
 export type MemberRole = (typeof memberRoleEnum.enumValues)[number];
 export type LeadStage = (typeof leadStageEnum.enumValues)[number];
+export type OutreachEnrollment = typeof outreachEnrollments.$inferSelect;
+export type OutreachMessage = typeof outreachMessages.$inferSelect;

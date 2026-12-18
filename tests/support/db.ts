@@ -3,6 +3,9 @@ import { getDb } from '@/db';
 
 export async function resetDb() {
   const tables = [
+    'outreach_messages',
+    'outreach_enrollments',
+    'outreach_suppressions',
     'automation_actions',
     'analytics_events',
     'rate_limits',

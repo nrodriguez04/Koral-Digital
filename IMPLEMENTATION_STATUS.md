@@ -23,22 +23,23 @@ credential to activate · ⛔ not built yet.
 
 ## P0 — Internal portal (`/app`)
 
-| Item                                                                                                                                                                                                                    | Status |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Overview with live DB counts, pipeline by stage, latest inquiries, my tasks, setup warnings                                                                                                                             | ✅     |
-| Leads: list, stage tabs, search/filter (owner, source), pagination, CSV export (formula-safe), manual lead creation                                                                                                     | ✅     |
-| Lead workspace: stage changes (lost reason required), activity log, auto "contacted", details/owner/next action, discovery checklist (12 questions), tasks, consultation records, proposals, convert to client, archive | ✅     |
-| Companies & contacts (dedupe by business domain / normalized name / email)                                                                                                                                              | ✅     |
-| Proposals: templates, line items, deposit/balance, retainer, statuses, duplicate, printable client document (not an e-signature)                                                                                        | ✅     |
-| Clients: profile, portal access (members, roles, invitations), projects from templates, invoices (manual status + hosted payment link), files, tool metadata, updates                                                   | ✅     |
-| Projects: milestones, client-checklist tasks, updates, files                                                                                                                                                            | ✅     |
-| Support tickets with internal notes                                                                                                                                                                                     | ✅     |
-| Tasks (mine / everyone)                                                                                                                                                                                                 | ✅     |
-| Content review & publish                                                                                                                                                                                                | ✅     |
-| Settings (business details, verification toggles, pricing display, Initiative status, SEO defaults), integration status, team roles & staff invitations                                                                 | ✅     |
-| Audit log with entity/tenant filters                                                                                                                                                                                    | ✅     |
-| Automation (Off / Preview / Live, Pause): inquiry assignment, working-hours reply task, sender acknowledgment, daily digest; 15-minute Worker cron; action log                                                          | ✅     |
-| Acquisition metrics (sessions, CTA clicks, form starts→submits, leads by source/stage)                                                                                                                                  | ✅     |
+| Item                                                                                                                                                                                                                             | Status |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Overview with live DB counts, pipeline by stage, latest inquiries, my tasks, setup warnings                                                                                                                                      | ✅     |
+| Leads: list, stage tabs, search/filter (owner, source), pagination, CSV export (formula-safe), manual lead creation                                                                                                              | ✅     |
+| Lead workspace: stage changes (lost reason required), activity log, auto "contacted", details/owner/next action, discovery checklist (12 questions), tasks, consultation records, proposals, convert to client, archive          | ✅     |
+| Companies & contacts (dedupe by business domain / normalized name / email)                                                                                                                                                       | ✅     |
+| Proposals: templates, line items, deposit/balance, retainer, statuses, duplicate, printable client document (not an e-signature)                                                                                                 | ✅     |
+| Clients: profile, portal access (members, roles, invitations), projects from templates, invoices (manual status + hosted payment link), files, tool metadata, updates                                                            | ✅     |
+| Projects: milestones, client-checklist tasks, updates, files                                                                                                                                                                     | ✅     |
+| Support tickets with internal notes                                                                                                                                                                                              | ✅     |
+| Tasks (mine / everyone)                                                                                                                                                                                                          | ✅     |
+| Content review & publish                                                                                                                                                                                                         | ✅     |
+| Settings (business details, verification toggles, pricing display, Initiative status, SEO defaults), integration status, team roles & staff invitations                                                                          | ✅     |
+| Audit log with entity/tenant filters                                                                                                                                                                                             | ✅     |
+| Automation (Off / Preview / Live, Pause): inquiry assignment, working-hours reply task, sender acknowledgment, daily digest; 15-minute Worker cron; action log                                                                   | ✅     |
+| Outreach: agent-drafted cold email sequences, owner approval queue, Gmail sending from a separate mailbox with daily cap and hours, threaded follow-ups, reply/bounce/opt-out detection, one-click unsubscribe, suppression list | ✅     |
+| Acquisition metrics (sessions, CTA clicks, form starts→submits, leads by source/stage)                                                                                                                                           | ✅     |
 
 ## P0 — Authentication & client portal
 

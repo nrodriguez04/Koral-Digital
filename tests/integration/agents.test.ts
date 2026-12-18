@@ -4,6 +4,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '@/db';
 import {
   auditEvents,
+  companies,
+  contacts,
   invoices,
   leads,
   memberships,
@@ -416,6 +418,60 @@ describe('working in the app', () => {
       'Approve budget': 'Nicolas',
     });
     expect((await call(f.token, 'list_tasks', { mine_only: true })).body.tasks).toHaveLength(1);
+  });
+
+  it('drafts cold email for the owner to approve, and records opt-outs', async () => {
+    const db = getDb();
+    const [company] = await db
+      .insert(companies)
+      .values({ name: 'Oak Roofing', normalizedName: 'oak roofing' })
+      .returning();
+    const [contact] = await db
+      .insert(contacts)
+      .values({ companyId: company!.id, fullName: 'Pat Oak', email: 'pat@oakroofing.test' })
+      .returning();
+    const [lead] = await db
+      .insert(leads)
+      .values({
+        title: 'Oak Roofing',
+        source: 'outbound',
+        companyId: company!.id,
+        contactId: contact!.id,
+        ownerId: f.owner.id,
+      })
+      .returning();
+    const draft = {
+      lead_id: lead!.id,
+      why_this_business: '212 reviews; three mention slow replies after storms.',
+      emails: [
+        {
+          subject: 'Storm-season calls',
+          body: 'Hi Pat, three of your reviews mention slow replies after storms. How do you handle the overflow today?',
+        },
+        { body: 'Hi Pat, following up on storm-season calls. Would a 15-minute look be useful?' },
+      ],
+    };
+    const r = await call(f.token, 'draft_outreach', draft);
+    expect(r.ok).toBe(true);
+    expect(r.body.message).toContain('approval');
+    const open = await call(f.token, 'list_outreach', { status: 'open' });
+    expect(open.body.sequences).toMatchObject([
+      { email: 'pat@oakroofing.test', status: 'pending_approval', emailsSent: 0, emails: 2 },
+    ]);
+    expect(open.body.rules).toMatchObject({ emailsPerSequence: 3, ownerApprovesFirst: true });
+
+    const again = await call(f.token, 'draft_outreach', draft);
+    expect(again.ok).toBe(false);
+    expect(again.body.error).toContain('waiting for approval');
+
+    const optOut = await call(f.token, 'record_opt_out', {
+      email: 'Pat@OakRoofing.test',
+      note: 'Asked by phone',
+    });
+    expect(optOut.body).toEqual({ done: true, alreadyBlocked: false, sequencesStopped: 1 });
+    const after = await call(f.token, 'list_outreach', { lead_id: lead!.id });
+    expect(after.body.sequences[0].status).toBe('opted_out');
+    expect((await call(f.token, 'draft_outreach', draft)).body.error).toContain('asked not to be contacted');
   });
 
   it('explains bad input and missing records without details of the fault', async () => {

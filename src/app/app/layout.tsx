@@ -28,6 +28,7 @@ const NAV: (NavItem & { perm: StaffPermission })[] = [
   { href: '/app/tasks', label: 'Tasks', icon: 'check', perm: 'leads:read' },
   { href: '/app/content', label: 'Insights content', icon: 'book', perm: 'content:write' },
   { href: '/app/analytics', label: 'Acquisition', icon: 'chart', perm: 'analytics:read' },
+  { href: '/app/outreach', label: 'Outreach', icon: 'send', perm: 'settings:write' },
   { href: '/app/automation', label: 'Automation', icon: 'zap', perm: 'settings:write' },
   { href: '/app/audit', label: 'Audit log', icon: 'scroll', perm: 'audit:read' },
   { href: '/app/settings', label: 'Settings', icon: 'settings', perm: 'settings:write' },

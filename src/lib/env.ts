@@ -22,6 +22,10 @@ const schema = z.object({
   EMAIL_FROM: z.string().optional(),
   LEAD_NOTIFICATION_EMAILS: z.string().optional(),
 
+  /** Google OAuth client for the outreach mailbox (Gmail API). The secret is a Worker secret. */
+  GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional(),
+
   STORAGE_DRIVER: z.enum(['s3', 'local', 'none']).default('none'),
   S3_ENDPOINT: z.string().url().optional(),
   S3_REGION: z.string().default('us-east-1'),
@@ -68,6 +72,9 @@ export const isDevAuthMockEnabled = () =>
   env().NODE_ENV !== 'production' && env().VERCEL_ENV === undefined && env().AUTH_DEV_MOCK === 'true';
 
 export const isEmailConfigured = () => Boolean(env().RESEND_API_KEY && env().EMAIL_FROM);
+
+export const isGoogleOAuthConfigured = () =>
+  Boolean(env().GOOGLE_OAUTH_CLIENT_ID && env().GOOGLE_OAUTH_CLIENT_SECRET);
 
 /** Public pages are indexable only on the production deployment. */
 export function isIndexingAllowed(): boolean {
