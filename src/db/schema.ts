@@ -679,6 +679,38 @@ export const siteSettings = pgTable('site_settings', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Koral's automation log: what the schedule and the contact form did, or in preview would
+ * have done. One row per action and mode. The idempotency key stops two runs doing the same
+ * thing twice; a failed live action may be claimed again, up to three attempts.
+ */
+export const automationActions = pgTable(
+  'automation_actions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** inquiry_follow_up | acknowledgment | daily_digest */
+    job: text('job').notNull(),
+    /** assign_owner | create_task | send_acknowledgment | send_digest */
+    action: text('action').notNull(),
+    /** preview | live */
+    mode: text('mode').notNull(),
+    /** running | done | previewed | failed */
+    status: text('status').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    summary: text('summary').notNull().default(''),
+    detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default({}),
+    error: text('error'),
+    attempts: integer('attempts').notNull().default(1),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('automation_actions_key_mode_uq').on(t.idempotencyKey, t.mode),
+    index('automation_actions_created_idx').on(t.createdAt),
+    index('automation_actions_lead_idx').on(t.leadId),
+  ],
+);
+
 /** Fixed-window rate limit counters (serverless-safe; no Redis required). */
 export const rateLimits = pgTable('rate_limits', {
   key: text('key').primaryKey(),

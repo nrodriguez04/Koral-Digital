@@ -246,6 +246,39 @@ until then it shows the inquiry form.
 - **Content freshness:** public pages are cached in R2 and regenerate every 5 minutes, so an
   edited setting or a newly published article goes live within 5 minutes.
 
+## Automation
+
+Koral → **Automation** (owners only) runs two jobs. Each has its own switch: **Off**, **Preview**
+(write what would happen to the automation log, change nothing else) or **Live**. A **Pause**
+switch stops everything. A new install starts with every job in Preview.
+
+- **New website inquiries.** Assigns the lead to the lead owner and adds a high-priority
+  "Reply to …" task due within the response time, counted in working hours (Mon–Fri, 9–5
+  Central). It can also email the sender a fixed acknowledgment, which you edit on that page.
+  The acknowledgment goes only to inquiries less than two hours old and at most once every 14
+  days per lead, from `EMAIL_FROM`, with replies going to the contact email in Settings. It is a
+  reply to someone who wrote to Koral, so it is allowed under Resend's terms. Cold email is not.
+- **Daily digest.** One email after the chosen hour (Central) to the notification addresses in
+  Settings: overdue tasks and next steps, tasks due today, new leads, what each agent did in
+  Koral, the open pipeline, and what automation did or previewed.
+
+How it runs:
+
+- The contact form follows up an inquiry as soon as it is saved. The Worker's cron trigger
+  (`wrangler.jsonc` → `triggers`, every 15 minutes) catches anything missed in the last three
+  days and sends the digest. `custom-worker.ts` is the Worker entry: it wraps OpenNext's
+  `.open-next/worker.js` and hands each scheduled run to `/api/internal/automation` in the same
+  isolate with a single-use token, so there is no extra secret to configure.
+- Every action is claimed in `automation_actions` before it runs, keyed per lead or per day and
+  mode, so the form and the schedule never do the same thing twice. A failed live action is
+  retried on the next pass, up to three attempts. Live actions also appear on the lead's
+  timeline and in the audit log as "Koral automation".
+- The Automation page shows when the schedule last ran. If that is more than 40 minutes ago,
+  check Worker → Settings → Triggers and the Worker's Cron Events.
+- To test the schedule locally, build the Worker (`npm run cf:build`), serve it with
+  `node node_modules/wrangler/bin/wrangler.js dev --test-scheduled`, and open
+  `http://localhost:8787/__scheduled?cron=*/15+*+*+*+*`. Point `.dev.vars` at a scratch database.
+
 ## Known limits of the Cloudflare build
 
 - **`postgres` is pinned to 3.4.9.** With postgres 4.x the adapter cannot bundle the server
@@ -258,3 +291,6 @@ until then it shows the inquiry form.
   regeneration does. Add a D1 or Durable Object tag cache if changes must appear instantly.
 - **Worker size** is about 2.4 MB gzipped: inside the Free plan's 3 MB limit, with little room.
   The Workers Paid plan allows 10 MB and more CPU time per request.
+- **Cron runs and CPU time.** Each 15-minute run goes through the Next.js handler. On the Free
+  plan a scheduled run has the same small CPU allowance as a request; if Cron Events show
+  `exceededCpu`, move to Workers Paid or run the schedule less often.

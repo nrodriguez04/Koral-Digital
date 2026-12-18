@@ -11,6 +11,7 @@ import { getSiteSettings } from '@/lib/settings';
 import { domainFromEmail, normalizeCompanyName } from '@/lib/utils';
 import { inquirySchema, type InquiryInput } from '@/lib/validation';
 import { recordAudit } from '@/lib/audit';
+import { followUpInquiry } from './automation';
 
 export type CaptureResult =
   | { ok: true; leadId: string | null; deduplicated: boolean; spam?: boolean }
@@ -25,6 +26,8 @@ export type CaptureContext = {
   now?: number;
   /** Skip outbound email (tests). */
   skipNotification?: boolean;
+  /** Skip the automatic follow-up (assign, reply task, acknowledgment). */
+  skipAutomation?: boolean;
 };
 
 const MIN_FILL_MS = 2500;
@@ -89,6 +92,13 @@ export async function captureInquiry(raw: unknown, ctx: CaptureContext): Promise
       props: { industry: input.industry, deduplicated: String(deduplicated) },
     })
     .catch((err) => log.warn('inquiry.analytics_failed', { err }));
+
+  if (!ctx.skipAutomation) {
+    // Obeys Automation's switches. Never fails the submission: the 15-minute schedule retries.
+    await followUpInquiry(leadId, { now: new Date(now) }).catch((err) =>
+      log.error('inquiry.automation_failed', { leadId, err }),
+    );
+  }
 
   log.info('inquiry.captured', { leadId, deduplicated, notificationStatus });
   return { ok: true, leadId, deduplicated };
