@@ -53,10 +53,15 @@ export function renderMarkdown(src: string): ReactNode[] {
     }
     if (/^\d+\.\s+/.test(line)) {
       const items: string[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i]!))
+      const start = Number.parseInt(line, 10);
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i]!)) {
         items.push(lines[i++]!.replace(/^\d+\.\s+/, ''));
+        // Blank lines between items make a loose list, not a new list.
+        // Stop at the first nonblank line if it is not another ordered item.
+        while (i < lines.length && !lines[i]!.trim()) i++;
+      }
       out.push(
-        <ol key={key++}>
+        <ol key={key++} start={start === 1 ? undefined : start}>
           {items.map((it, j) => (
             <li key={j}>{inline(it)}</li>
           ))}
@@ -117,3 +122,4 @@ function inline(text: string): ReactNode[] {
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
 }
+
